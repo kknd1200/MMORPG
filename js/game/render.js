@@ -1,3 +1,4 @@
+import { PLAYER_ACTION_SECONDS } from '../data/skill-motions.js';
 // 캔버스 렌더링 — 아이소메트릭(마름모 타일) 2.5D 시점
 //   월드 좌표 (x, y) → 화면 ((x − y)·32, (x + y)·16)
 //   바닥은 terrain.js 의 청크 캐시, 벽 · 나무 · 집 · 캐릭터는 깊이(x + y) 순서로 그림
@@ -291,12 +292,12 @@ export class Renderer {
     drawHumanoid(ctx, sx, sy, {
       classId: ch.classId, gender: ch.gender, look: LOOKS[ch.classId] || LOOKS.knight,
       equipment:ch.equipment,level:ch.level,
-      facing: screenDir(p.visualFacing || p.facing),
+      facing: screenDir((p.castAnim > 0 || p.attackAnim > 0) && p.motionFacing || p.visualFacing || p.facing),
       walk: p.walkPhase,
       moving: p.moving, motion: p.walkWeight,
-      attack: (p.attackAnim || 0) / 0.3,
+      attack: (p.attackAnim || 0) / PLAYER_ACTION_SECONDS,
       castAction:p.castAction,
-      cast: (p.castAnim || 0) / (p.castAnimDuration || 0.4),
+      cast: (p.castAnim || 0) / (p.castAnimDuration || PLAYER_ACTION_SECONDS),
       weaponColor: weapon?.icon?.color,
       armorId: ch.equipment?.armor,
       hurt: !p.dead && hurtT < 0.15 ? 1 - hurtT / 0.15 : 0,
@@ -315,8 +316,8 @@ export class Renderer {
     drawHumanoid(ctx, sx, sy, {
       classId: ch.classId, gender: ch.gender, look: LOOKS[ch.classId] || LOOKS.knight,
       equipment:ch.equipment,level:ch.level,
-      facing: screenDir(e.visualFacing || e.facing), walk: e.walkPhase, moving: e.moving, motion: e.walkWeight,
-      attack: (e.attackAnim || 0) / 0.3, castAction:e.castAction, cast: (e.castAnim || 0) / (e.castAnimDuration || 0.4),
+      facing: screenDir((e.castAnim > 0 || e.attackAnim > 0) && e.motionFacing || e.visualFacing || e.facing), walk: e.walkPhase, moving: e.moving, motion: e.walkWeight,
+      attack: (e.attackAnim || 0) / PLAYER_ACTION_SECONDS, castAction:e.castAction, cast: (e.castAnim || 0) / (e.castAnimDuration || PLAYER_ACTION_SECONDS),
       weaponColor: ITEMS[ch.equipment?.weapon]?.icon?.color, armorId: ch.equipment?.armor,
       hurt: !e.dead && hurtT < 0.15 ? 1 - hurtT / 0.15 : 0, dead: e.dead, time: game.time,
     });

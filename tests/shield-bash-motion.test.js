@@ -63,8 +63,8 @@ test('pull starts after the collision and does not double-hit or drag already-ne
  const {g,u,target,calls,at}=make();g.castTargetSkill(SKILLS.shield_bash,target,u);at(.38);assert.ok(!target.forcedPull);const x=target.x;
  for(const t of [.4,.5,.6,.7,1.1])at(t);assert.equal(target.x,x);assert.equal(calls.hit.length,1);assert.equal(u.char.mp,92);
 });
-test('other skills retain their existing cast duration and hit schedule',()=>{
- const {g,u,calls}=make();g.castTargetSkill(SKILLS.power_strike,{x:1,y:0},u);assert.equal(u.ent.castAnimDuration,.4);assert.equal(calls.hit[0][5],.06);assert.equal(calls.fx[0][2],.06);
+test('ordinary skills use the eight-frame clock while shield bash retains its dash/pull clock',()=>{
+ const {g,u,calls}=make();g.castTargetSkill(SKILLS.power_strike,{x:1,y:0},u);assert.equal(u.ent.castAnimDuration,.64);assert.equal(u.ent.castAction,'motion_strike');assert.equal(calls.hit[0][5],.32);assert.equal(calls.fx[0][2],.32);
 });
 test('all 8 directions and both genders actually draw remapped source frames, including recovery',async()=>{
  globalThis.Image=class{set src(url){this.url=url;this.height=1280;queueMicrotask(()=>this.onload());}};

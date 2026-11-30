@@ -27,7 +27,7 @@ function skillFixture(id) {
  Object.assign(unit,{cooldowns:{},buffs:[],isLeader:true});
  const casts=[];
  Object.assign(g,{party:[],monsters:[target],autoMode:'skill',derived:()=>({speed:3,attack:10}),fx(){},floatText(){},addProjectile:()=>.2,skillHit(){casts.push(g.time)}});
- g.unitAttack=()=>{times.push(g.time);unit.ent.attackAnim=.3};
+ g.unitAttack=()=>{times.push(g.time);unit.ent.attackAnim=.64};
  return {g,unit,target,times,casts};
 }
 for(const role of ['leader','mercenary'])test(`${role}: real auto skills never bypass the basic cooldown or overlap the basic animation`,()=>{
@@ -39,7 +39,7 @@ for(const role of ['leader','mercenary'])test(`${role}: real auto skills never b
   }
   assert.ok(times.length>=3,`${id} basic attacks remain active`);assert.ok(casts.length>=3,`${id} skills remain active`);
   for(let i=1;i<times.length;i++)assert.ok(times[i]-times[i-1]>=CLASSES[id].attackInterval-1e-8,`${id} basic interval too short`);
-  for(const at of casts)for(const basic of times){const gap=basic-at;assert.ok(gap>=.4-1e-8||gap<=-.3+1e-8,`${id} skill ${at} overlaps basic ${basic}`)}
+  for(const at of casts)for(const basic of times){const gap=basic-at;assert.ok(gap>=.64-1e-8||gap<=-.64+1e-8,`${id} skill ${at} overlaps basic ${basic}`)}
   assert.ok(unit.char.mp<10000);
  }
 });

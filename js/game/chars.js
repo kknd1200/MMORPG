@@ -1,4 +1,4 @@
-import { shieldBashPose } from '../data/skill-motions.js';
+import { shieldBashPose, playerMotionPose } from '../data/skill-motions.js';
 // 8방향 도트 캐릭터 그리기 (assets/chars, 데이터는 js/data/chars.js)
 //
 // - 대기: 바라보는 방향의 대기 그림 1장
@@ -45,6 +45,10 @@ export function drawChar(ctx, x, y, s) {
     const pose=shieldBashPose(act.t),angle=CHAR_ANGLES[dir];
     ctx.translate(Math.cos(angle)*pose.lunge,Math.sin(angle)*pose.lunge*.45);
     ctx.rotate(-Math.cos(angle)*pose.lean);ctx.scale(1,pose.squash);
+  } else if (act) {
+    const pose=playerMotionPose(act.name,act.t),angle=CHAR_ANGLES[dir];
+    ctx.translate(Math.cos(angle)*pose.reach*sc,(Math.sin(angle)*pose.reach*.45+pose.lift)*sc);
+    ctx.rotate(-Math.cos(angle)*pose.lean);
   }
   if (s.dead) {
     ctx.globalAlpha *= 0.7;

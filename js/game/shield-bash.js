@@ -31,7 +31,7 @@ export function startShieldBash(game, skill, target, unit) {
   e.shieldBash={started:game.time,world:game.world,target,skill,start:{x:e.x,y:e.y},end:{x:e.x+dx*travel,y:e.y+dy*travel},pulls:[],hit:false,pullStarted:false,contact:false,blocked:false};
   e.castAction='shield_bash';e.castAnimDuration=T.duration;e.castAnim=T.duration;e.attackAnim=0;
   e.skillMotionUntil=game.time+T.duration;e.attackTimer=Math.max(e.attackTimer || 0,T.duration);
-  e.visualFacing={...e.facing};
+  e.visualFacing={...e.facing};e.motionFacing={...e.facing};
   game.floatText(e,skill.name,skill.color,13);
   return true;
 }

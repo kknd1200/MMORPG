@@ -1,4 +1,4 @@
-import { SHIELD_BASH_MOTION } from './skill-motions.js';
+import { SHIELD_BASH_MOTION, PLAYER_MOTIONS } from './skill-motions.js';
 // 8방향 도트 캐릭터 (assets/chars/<이름>/) — 사용자 제공 「Dynamic 8Directions」 팩 5종에서 옮김
 //   idle.webp   : 대기 8방향 (160px 칸 8개, 가로)
 //   normal.webp : 일반공격 8방향 × 8프레임 (행 = 방향, 열 = 시간)
@@ -507,6 +507,10 @@ export const CHARS = {
  }
 };
 
+for (const c of Object.values(CHARS)) {
+  c.actions.normal.durations = Array(8).fill(80);
+  Object.assign(c.actions, PLAYER_MOTIONS);
+}
 for (const key of ['knight','knight_female']) CHARS[key].actions.shield_bash=SHIELD_BASH_MOTION;
 
 /** 화면 방향 벡터 → 방향 번호 (0~7) */

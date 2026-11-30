@@ -1,0 +1,41 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>캐릭터 모션 확인</title>
+<style>body{background:#151b23;color:#f1e7cf;font:15px system-ui;margin:24px auto;max-width:1080px;padding:0 16px}h1{font-size:24px}select,button,input{padding:9px;margin:5px;background:#293644;color:#fff;border:1px solid #526273;border-radius:5px}canvas{display:block;width:100%;height:auto;background:#29313d;image-rendering:pixelated;border:1px solid #4b5866;margin:12px 0}p{line-height:1.7;color:#c3c9d0}#status{color:#f4d185}input{width:220px}</style>
+<h1>기존 캐릭터 모션 확인</h1>
+<p>외형과 장착 무기는 고정입니다. 기존 포즈를 준비 → 발동 → 복귀 순서로 재생합니다. 화면 반복은 비교용이며 게임에서는 한 번 재생합니다. 도약은 기존 포즈의 높이 이동이며 새 발차기 이미지를 추가하지 않습니다.</p>
+<label>직업 <select id="job"></select></label><label>성별 <select id="gender"><option value="male">남</option><option value="female">여</option></select></label>
+<label>동작 <select id="skill"></select></label><button id="play">일시정지</button><label>진행 <input id="seek" type="range" min="0" max="1000" value="0"></label><span id="status"></span>
+<canvas id="directions" width="900" height="660"></canvas>
+<p>아래는 정면의 8개 재생 단계입니다. 위 화면에서는 8방향을 각자 원본 행에서 읽으며 좌우 반전하지 않습니다.</p>
+<canvas id="frames" width="1280" height="190"></canvas>
+<script type="module">
+import {CLASSES} from '../js/data/classes.js';
+import {SKILLS} from '../js/data/skills.js';
+import {CHAR_ANGLES,CHAR_DIRS,actionDur} from '../js/data/chars.js';
+import {skillMotion,PLAYER_ACTION_SECONDS} from '../js/data/skill-motions.js';
+import {drawHeroSheet,heroSprite,preloadHeroActions} from '../js/game/hero-sheets.js';
+const $=id=>document.getElementById(id),job=$('job'),gender=$('gender'),skill=$('skill'),seek=$('seek'),ctx=$('directions').getContext('2d'),strip=$('frames').getContext('2d');
+for(const [id,c] of Object.entries(CLASSES))job.add(new Option(c.name,id));
+let playing=true,start=performance.now(),phase=0,loading=false,generation=0;
+const state=()=>({classId:job.value,gender:gender.value});
+const selected=()=>skill.value==='basic'?'normal':skillMotion(SKILLS[skill.value]);
+async function reload(resetSkills=false){
+ if(resetSkills){skill.replaceChildren(new Option('일반공격','basic'));for(const sk of Object.values(SKILLS).filter(s=>s.classId===job.value))skill.add(new Option(sk.name,sk.id));}
+ const n=++generation;loading=true;await preloadHeroActions(state());if(n!==generation)return;loading=false;start=performance.now();phase=0;
+}
+job.onchange=()=>reload(true);gender.onchange=()=>reload();skill.onchange=()=>{phase=0;start=performance.now();};
+$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'일시정지':'재생';start=performance.now()-phase*1000;};
+seek.oninput=()=>{playing=false;$('play').textContent='재생';phase=Number(seek.value)/1000*actionDur(heroSprite(state()),selected());};
+function paint(c,x,y,row,t,duration,scale){const facing={x:Math.cos(CHAR_ANGLES[row]),y:Math.sin(CHAR_ANGLES[row])};drawHeroSheet(c,x,y,{...state(),facing,scale,castAction:selected(),cast:t<duration?1-t/duration:0});}
+function tick(now){
+ requestAnimationFrame(tick);if(loading){$('status').textContent='불러오는 중';return;}
+ const duration=actionDur(heroSprite(state()),selected())||PLAYER_ACTION_SECONDS;
+ if(playing)phase=((now-start)/1000)%(duration+.45);
+ seek.value=Math.min(1000,phase/duration*1000);
+ $('status').textContent=`${selected()} · ${duration.toFixed(2)}초 · ${phase<duration?Math.min(8,Math.floor(phase/(duration/8))+1)+'/8':'복귀'}`;
+ for(const c of [ctx,strip]){c.imageSmoothingEnabled=false;c.clearRect(0,0,c.canvas.width,c.canvas.height);c.fillStyle='#c3c9d0';c.font='16px system-ui';}
+ const layout=[[1,2],[0,2],[0,1],[0,0],[1,0],[2,0],[2,1],[2,2]];
+ layout.forEach(([col,row],d)=>{const x=col*300+150,y=row*220+180;ctx.fillStyle='#141c25';ctx.beginPath();ctx.ellipse(x,y+2,28,9,0,0,Math.PI*2);ctx.fill();paint(ctx,x,y,d,phase,duration,2.3);ctx.fillStyle='#ddd';ctx.fillText(CHAR_DIRS[d],x-35,y+30);});
+ for(let i=0;i<8;i++){paint(strip,i*160+80,155,0,(i+.01)/8*duration,duration,1.9);strip.fillText(String(i+1),i*160+75,182);}
+}
+await reload(true);requestAnimationFrame(tick);
+</script></html>

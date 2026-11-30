@@ -1,3 +1,4 @@
+import { PLAYER_ACTION_SECONDS, PLAYER_IMPACT_SECONDS, skillMotion } from '../data/skill-motions.js';
 import {migrateEquipment} from '../systems/equipment-migration.js';
 import {dismantle,exchangeStones} from '../systems/inventory-tools.js';
 import {promoteRoster} from '../systems/roster.js';
@@ -340,7 +341,7 @@ export class Game {
   leaderAI(dt) {
     const p = this.player, L = this.leader;
     L.gcd -= dt;
-    if (p.shieldBash || p.dead || this.travelIntent || this.userMoving() || p.action?.type === 'talk' || p.action?.type === 'skill') return;
+    if (p.shieldBash || p.castAnim > 0 || p.attackAnim > 0 || p.dead || this.travelIntent || this.userMoving() || p.action?.type === 'talk' || p.action?.type === 'skill') return;
     if (!p.action) {
       let t = this.pickTarget(L, null);
       if (!t && this.autoMode !== 'manual') t = this.roamTarget();
@@ -362,7 +363,7 @@ export class Game {
     e.castAnim = Math.max(0, (e.castAnim || 0) - dt);
     e.moving = false;
     u.gcd -= dt;
-    if (e.dead || e.shieldBash) return;
+    if (e.dead || e.shieldBash || e.castAnim > 0 || e.attackAnim > 0) return;
     const cls = this.clsOf(u);
     const dl = dist(e, p);
     if (dl > 25 || (dl > 10 && e.stuck > 2)) {
@@ -622,7 +623,7 @@ export class Game {
       return;
     }
 
-    if (p.shieldBash) return;
+    if (p.shieldBash || p.castAnim > 0 || p.attackAnim > 0) return;
     if (this.mouse.left && this.mouse.mode === 'move') {
       p.moveTarget = this.travelIntent
         ? { x: this.travelIntent.portal.cx, y: this.travelIntent.portal.cy }
@@ -686,10 +687,11 @@ export class Game {
     if (!this.hasAttackLine(u.ent, m)) return;
     const ch = u.char, e = u.ent;
     const hit = Math.random() < S.playerHitChance(ch,m,u.buffs);
-    e.attackAnim = 0.3;
+    e.attackAnim = PLAYER_ACTION_SECONDS;
     this.face(e, m);
+    e.motionFacing = {...e.facing};
     const bfx = BASIC_FX[ch.classId] || BASIC_FX.knight;
-    const delay = bfx.proj ? this.addProjectile(e, m, 'sheet', '#f5e6c8', bfx.proj) : 0.08;
+    const delay = bfx.proj ? this.addProjectile(e, m, 'sheet', '#f5e6c8', bfx.proj, PLAYER_IMPACT_SECONDS) : PLAYER_IMPACT_SECONDS;
     if (!hit) { this.floatText(m, 'MISS', '#bbbbbb', 15, delay); this.aggro(m, u); return; }
     const origin = { x:e.x, y:e.y };
     this.fx(bfx, m, delay, this.leftOf(e, m), origin);
@@ -753,10 +755,13 @@ export class Game {
     u.char.mp -= sk.mp;
     u.cooldowns[sk.id] = this.time + sk.cooldown * (1 - Math.min(.5,S.itemModifiers(u.char,u.buffs).cdr || 0));
     // 성공한 시전만 동작 시간을 차지한다. 시전 중 일반공격이 끼어들지 않게 한다.
-    u.ent.castAnimDuration = 0.4;
-    u.ent.castAnim = 0.4;
+    u.ent.castAction = skillMotion(sk);
+    u.ent.castAnimDuration = PLAYER_ACTION_SECONDS;
+    u.ent.castAnim = PLAYER_ACTION_SECONDS;
+    u.ent.motionFacing = {...(u.ent.facing || {x:0,y:1})};
+    u.ent.moving = false;
     u.ent.attackAnim = 0;
-    u.ent.skillMotionUntil = this.time + 0.4;
+    u.ent.skillMotionUntil = this.time + PLAYER_ACTION_SECONDS;
   }
 
   // 대상을 정하는 스킬: 단일 · 대상 주변 범위 · 연쇄
@@ -764,14 +769,10 @@ export class Game {
     if (sk.id==='shield_bash') return startShieldBash(this,sk,m,u);
     if (!this.hasAttackLine(u.ent, m)) return;
     const ch = u.char, p = u.ent;
-    this.spend(sk, u);
     this.face(p, m);
+    this.spend(sk, u);
     const stat = ch.stats[sk.stat];
     const atk = this.derived(u).attack;
-    p.attackAnim = 0;
-    p.castAction=null;
-    p.castAnimDuration=.4;
-    p.castAnim=p.castAnimDuration;
     this.floatText(p, sk.name, sk.color, 13);
     if (sk.dash) {
       // 돌진: 대상 바로 앞까지 순식간에 이동
@@ -782,7 +783,7 @@ export class Game {
         p.x = tx; p.y = ty; this.clearPath(p);
       }
     }
-    let delay = sk.proj ? this.addProjectile(p, m, 'sheet', sk.color, sk.proj) : .06;
+    let delay = sk.proj ? this.addProjectile(p, m, 'sheet', sk.color, sk.proj, PLAYER_IMPACT_SECONDS) : PLAYER_IMPACT_SECONDS;
     let targets = [m];
     if (sk.kind === 'aoe_target') {
       targets = this.monsters.filter((o) => !o.dead && dist(o, m) <= sk.radius + o.radius && this.hasAttackLine(m, o));
@@ -813,7 +814,7 @@ export class Game {
       }
       if (sk.kind !== 'aoe_target') this.fx(sk.fx, t, dl, k > 0 ? this.leftOf(targets[k - 1], t) : flip, origin);
       for (let i = 0; i < (sk.hits || 1) && !t.dead; i++) {
-        if (sk.hits > 1 && i > 0 && sk.proj) this.addProjectile(p, t, 'sheet', sk.color, sk.proj, i * 0.12);
+        if (sk.hits > 1 && i > 0 && sk.proj) this.addProjectile(p, t, 'sheet', sk.color, sk.proj, PLAYER_IMPACT_SECONDS + i * 0.12);
         this.skillHit(sk, t, stat, atk, i, dl, u, origin);
       }
     });
@@ -848,26 +849,24 @@ export class Game {
   castSelfSkill(sk, u = this.leader) {
     const ch = u.char;
     const p = u.ent;
-    p.castAnimDuration = 0.4;
-    p.castAnim = p.castAnimDuration;
     if (sk.kind === 'aoe') {
       this.spend(sk, u);
       this.floatText(p, sk.name, sk.color, 13);
-      this.fx(sk.fx, p, 0, this.facingLeft(p));
+      this.fx(sk.fx, p, PLAYER_IMPACT_SECONDS, this.facingLeft(p));
       const atk = this.derived(u).attack;
       const stat = ch.stats[sk.stat];
       for (const m of this.monsters) {
-        if (!m.dead && dist(p, m) <= sk.radius + m.radius && this.hasAttackLine(p, m)) this.skillHit(sk, m, stat, atk, 0, 0.12, u);
+        if (!m.dead && dist(p, m) <= sk.radius + m.radius && this.hasAttackLine(p, m)) this.skillHit(sk, m, stat, atk, 0, PLAYER_IMPACT_SECONDS, u);
       }
     } else if (sk.kind === 'buff') {
       this.spend(sk, u);
       this.floatText(p, sk.name, sk.color, 13);
-      this.fx(sk.fx, p, 0, this.facingLeft(p));
+      this.fx(sk.fx, p, PLAYER_IMPACT_SECONDS, this.facingLeft(p));
       // 파티 버프는 살아 있는 파티원 모두에게
       const targets = sk.party ? this.aliveUnits() : [u];
       for (const t of targets) {
         this.addBuff(sk.buff, sk.color, true, t);
-        if (t !== u) this.fx({ ...sk.fx, scale: sk.fx.scale * 0.6 }, t.ent, 0.1);
+        if (t !== u) this.fx({ ...sk.fx, scale: sk.fx.scale * 0.6 }, t.ent, PLAYER_IMPACT_SECONDS + .1);
       }
     } else if (sk.kind === 'heal') {
       // HP 비율이 가장 낮은 파티원 치유
@@ -877,16 +876,16 @@ export class Game {
       this.floatText(p, sk.name, sk.color, 13);
       const amount = Math.round(ch.stats.int * sk.healIntCoef + ch.level * sk.healPerLevel);
       t.char.hp = Math.min(t.char.maxHp, t.char.hp + amount);
-      this.floatText(t.ent, `+${amount}`, '#7dff9a');
-      this.fx(sk.fx, t.ent);
+      this.floatText(t.ent, `+${amount}`, '#7dff9a', 15, PLAYER_IMPACT_SECONDS);
+      this.fx(sk.fx, t.ent, PLAYER_IMPACT_SECONDS);
     } else if (sk.kind === 'restore') {
       if (ch.mp >= ch.maxMp) { if (u.isLeader) this.log('이미 MP가 가득 찼습니다.', 'warn'); return; }
       this.spend(sk, u);
       this.floatText(p, sk.name, sk.color, 13);
       const amount = Math.round(ch.maxMp * sk.mpPercent);
       ch.mp = Math.min(ch.maxMp, ch.mp + amount);
-      this.floatText(p, `MP +${amount}`, '#7ab8ff');
-      this.fx(sk.fx, p);
+      this.floatText(p, `MP +${amount}`, '#7ab8ff', 15, PLAYER_IMPACT_SECONDS);
+      this.fx(sk.fx, p, PLAYER_IMPACT_SECONDS);
     }
   }
 
