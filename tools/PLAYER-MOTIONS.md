@@ -5,14 +5,13 @@ The package supplies five motion designs (lightning invocation, aerial kick,
 shield, healing, whirlwind), eight separately authored directions and eight
 80 ms phases. It supplies artwork and preview metadata, not gameplay logic.
 
-This update adapts the motion timing and preparation/release/recovery structure
-to the existing five classes and both appearances. It does not import the blonde
-knight appearance, add the example's five skills, repaint sprites, or re-enable
-inventory equipment skins. `assets/` is unchanged. Existing poses are selected
-from each character's own normal/skill row; small root translations and lean keep
-weapons attached and preserve pixel scale. No mirrored directions or new limb
-poses are synthesized. The aerial reference becomes a short rise/downward strike
-for earth attacks, not a new kick animation.
+The five classes and both appearances share the preparation, release and
+recovery timing. Each character uses its own normal and skill rows. The
+renderer converts reach, lean and lift into small translations and aligns
+the final position to the screen pixel grid. This keeps the weapon attached
+and preserves pixel scale throughout a strike. Earth attacks use a short rise
+and downward strike. For the art sources and rebuild procedure see
+[Fixed character appearance](rig/FIXED-APPEARANCE.md).
 
 | Existing action | Motion |
 | --- | --- |

@@ -24,6 +24,7 @@ import { loadSheet, releaseSheet, sheetCellPx } from './sprites.js';
 import { STREAM, planZones, planArt, viewRect, pointInRect } from './zones.js';
 import { Renderer } from './render.js';
 import { Hud } from './hud.js';
+import { preloadHeroActions } from './hero-sheets.js';
 
 // 몬스터 스킬 상태이상 (플레이어에게 걸림). buffs 목록에 함께 들어가 HUD 에 표시됨
 const STATUS = {
@@ -146,6 +147,8 @@ export class Game {
 
   preloadUnit(u) {
     const cls = this.clsOf(u);
+    // Include hired allies before their first stride or attack.
+    if (u.ent.isMerc && typeof Image !== 'undefined') void preloadHeroActions(u.char);
     const fx = [...cls.skills.map((id) => SKILLS[id]), BASIC_FX[u.char.classId]].flatMap((x) => [x?.fx?.sheet || x?.sheet, x?.proj]).filter(Boolean);
     preload([...fx.map(fxSheet), ...cls.skills.map((id) => fxIcon(SKILLS[id].fx.sheet))]);
   }

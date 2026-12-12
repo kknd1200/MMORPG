@@ -1,5 +1,6 @@
 import { drawHeroSheet } from './hero-sheets.js';
-import { footPose, monsterLimbPose } from './locomotion.js';
+import { snapAnchor } from './chars.js';
+import { footPose, monsterLimbPose, drawGroundedWalk } from './locomotion.js';
 import { drawQuadrupedFrame } from './quadruped-motion.js';
 // 캐릭터 · NPC · 몬스터 그림 (캔버스 도형으로 그리는 클래식 다크 판타지 풍 스프라이트)
 //
@@ -539,12 +540,12 @@ export function drawMonsterSprite(ctx, x, y, m, def, r, time) {
   const sheet = def.art && sheetImage(def.art.sheet);
   // 시트 그림은 왼쪽을 보고 그려져 있음 → 오른쪽을 볼 때 뒤집기
   const facingX = (m.visualFacing || m.facing).x;
-  if (Math.abs(facingX) > 0.18) m.spriteFacing = facingX > 0 ? 1 : -1;
-  const direction = m.spriteFacing || (m.facing.x >= 0 ? 1 : -1);
+  const direction = Math.abs(facingX) > 0.18 ? Math.sign(facingX) : (m.spriteFacing || 1);
   const flip = sheet ? -direction : direction;
   const lungeDir = sheet ? -flip : flip;
   ctx.save();
-  ctx.translate(x + lungeDir * atk * r * (sheet ? 0.2 : 0.35), y);
+  const anchorX = x + lungeDir * atk * r * (sheet ? 0.2 : 0.35);
+  ctx.translate(...snapAnchor(ctx, anchorX, y));
   if (m.dead) {
     const k = Math.min(1, (time - m.deathTime) / 0.7);
     ctx.globalAlpha *= 1 - k;
@@ -552,7 +553,7 @@ export function drawMonsterSprite(ctx, x, y, m, def, r, time) {
   }
   ctx.scale(flip, 1);
   const paint = () => {
-    if (sheet) return drawSheetFrame(ctx, sheet, def, m, prog, walk, time);
+    if (sheet) return drawSheetFrame(ctx, sheet, def, m, prog, time);
     const draw = SHAPES[def.shape || FAMILY_SHAPE[def.family]] || SHAPES.goblin;
     return draw({ ctx, r, color: def.color, pal: def.palette || FALLBACK_PAL, walk, atk, time, m, def }) ?? r * 2.4;
   };
@@ -636,6 +637,7 @@ export function releaseSheet(name) {
   const s = sheets.get(name);
   if (!s) return;
   sheets.delete(name);
+  s.walks?.clear();
   s.src?.close?.();
   if (s.src && 'src' in s.src) s.src.src = '';
   s.src = null;
@@ -647,6 +649,11 @@ export function sheetStats() {
     if (!s.ready) continue;
     loaded++;
     bytes += (s.src.width || 0) * (s.src.height || 0) * 4;
+    if (s.walks) {
+      for (const row of s.walks.values()) {
+        if (row) bytes += row.strip.width * row.strip.height * 4;
+      }
+    }
   }
   return { loaded, total: sheets.size, mb: bytes / 1048576 };
 }
@@ -658,62 +665,43 @@ export function sheetCellPx(def) {
 
 export function preloadSheets(names) { for (const n of names) sheetEntry(n); }
 
-function drawSheetFrame(ctx, sheet, def, m, prog, walk, time) {
+function drawSheetFrame(ctx, sheet, def, m, prog, time) {
+  ctx.imageSmoothingEnabled = false;
   if (def.family === 'quadruped') return drawQuadrupedFrame(ctx, sheet, def, m, prog, MONSTER_UNIT_PX * def.size);
   const a = def.art;
   let col = 3; // 대기
   if (m.attackAnim > 0) col = (m.animKind === 'skill' ? 4 : 0) + Math.min(3, Math.floor(prog * 4));
   const bodyPx = MONSTER_UNIT_PX * def.size;
   const s = bodyPx / a.bodyHeight;
-  // 이동 중: 통통 튀는 걸음 / 대기 중: 숨쉬기
-  const weight = m.walkWeight ?? (m.moving ? 1 : 0);
   const family = def.family || 'biped';
   const floating = ['winged', 'spirit', 'aquatic'].includes(family);
   const float = floating ? Math.sin(time * 2 + m.id) * Math.min(1.4, bodyPx * 0.025) : 0;
-  const settle = floating ? 0 : (1 - Math.cos((m.walkPhase || 0) * 2)) * Math.min(0.35, bodyPx * 0.008) * weight;
+  const weight = m.dead || m.attackAnim > 0 || floating ? 0 : (m.walkWeight ?? (m.moving ? 1 : 0));
+  const phase = m.walkPhase || 0;
   ctx.save();
-  ctx.translate(0, -float - settle);
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  // 시트는 화면 크기에 맞춰 줄여 두었으므로 원본 좌표 × k 로 잘라 옴
-  const img = sheet.src, c = sheet.cell, k = c / SHEET_CELL;
-  const sx = col * c, sy = a.row * c;
-  const dx = -a.centerX * s, dy = -a.footY * s;
-  if (m.attackAnim > 0 || m.dead || weight < 0.01 || floating) {
-    ctx.drawImage(img, sx, sy, c, c, dx, dy, SHEET_CELL * s, SHEET_CELL * s);
-  } else {
-    const soft = ['slime', 'serpent', 'plant'].includes(family);
-    const legRatio = soft ? 0.38 : family === 'quadruped' || family === 'spider' ? 0.28 : 0.34;
-    const cut = Math.max(0, Math.floor(a.footY - a.bodyHeight * legRatio));
-    const cutK = Math.floor(cut * k);
-    // Keep the torso anchored; each leg has its own swing and grounded stance.
-    // Partition existing artwork, preserving every monster's palette and silhouette.
-    const groups = soft ? 6 : family === 'quadruped' || family === 'spider' ? 4 : 2;
-    const left = Math.max(0, Math.floor((a.centerX - a.bodyWidth * 0.55) * k));
-    const right = Math.min(c, Math.ceil((a.centerX + a.bodyWidth * 0.55) * k));
-    // Preserve accessories outside the body envelope.
-    if (left > 0) ctx.drawImage(img, sx, sy + cutK, left, c - cutK, dx, dy + cutK / k * s, left / k * s, (c - cutK) / k * s);
-    if (right < c) ctx.drawImage(img, sx + right, sy + cutK, c - right, c - cutK, dx + right / k * s, dy + cutK / k * s, (c - right) / k * s, (c - cutK) / k * s);
-    for (let leg = 0; leg < groups; leg++) {
-      const x0 = Math.round(left + (right - left) * leg / groups);
-      const x1 = Math.round(left + (right - left) * (leg + 1) / groups);
-      const pose = monsterLimbPose(m.walkPhase || 0, leg, family, weight);
-      const band = Math.max(1, Math.round(4 * k));
-      for (let row = cutK; row < c; row += band) {
-        const h = Math.min(band, c - row);
-        const t = Math.max(0, Math.min(1, (row / k - cut) / Math.max(1, a.footY - cut)));
-        const reach = t * t;
-        ctx.drawImage(img, sx + x0, sy + row, x1 - x0, h,
-          dx + x0 / k * s + pose.stride * bodyPx * reach,
-          dy + row / k * s - pose.lift * bodyPx * reach,
-          (x1 - x0) / k * s, h / k * s + 0.35);
-      }
+  let drawn = false;
+  if (floating) ctx.translate(0, -float);
+  if (weight > 0) {
+    const step = Math.sin(phase);
+    if (family === 'slime' || family === 'serpent' || family === 'plant') {
+      // Soft silhouettes have no independent legs. Sway and compress the
+      // intact cell about its base, keeping the ground contact at y = 0.
+      const squash = step * step * weight * (family === 'slime' ? .085 : .035);
+      const sway = step * weight * (family === 'serpent' ? .085 : .035);
+      ctx.transform(1 + squash * .6, 0, sway, 1 - squash, 0, 0);
+    } else {
+      const settle = step * step * weight * (family === 'construct' ? .014 : .024);
+      ctx.scale(1, 1 - settle);
+      if (weight >= .1) drawn = drawGroundedWalk(ctx, sheet, def, phase, s, t => monsterLimbPose(t, 0, family));
     }
-    // Draw the torso last to conceal the hip joints during a raised step.
-    ctx.drawImage(img, sx, sy, c, cutK + 1, dx, dy, SHEET_CELL * s, (cutK + 1) / k * s);
+  }
+  if (!drawn) {
+    const c = sheet.cell;
+    ctx.drawImage(sheet.src, col * c, a.row * c, c, c,
+      -a.centerX * s, -a.footY * s, SHEET_CELL * s, SHEET_CELL * s);
   }
   ctx.restore();
-  return bodyPx + Math.max(0, float + settle);
+  return bodyPx + Math.max(0, float);
 }
 
 // 시트를 불러오기 전 잠깐 보이는 도형 그림

@@ -32,10 +32,10 @@ export function paintAvatars(root) {
     if (!cls || !look) continue;
     const layout = PORTRAIT_LAYOUT[cv.dataset.portrait] || PORTRAIT_LAYOUT.card;
     const dpr = globalThis.devicePixelRatio || 1;
-    cv.width = layout.width * dpr;
-    cv.height = layout.height * dpr;
+    cv.width = Math.round(layout.width * dpr);
+    cv.height = Math.round(layout.height * dpr);
     const ctx = cv.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(cv.width / layout.width, 0, 0, cv.height / layout.height, 0, 0);
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, layout.width, layout.height);
     ctx.fillStyle = 'rgba(0,0,0,0.35)';

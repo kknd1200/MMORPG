@@ -1,3 +1,5 @@
+import { drawGroundedWalk } from './locomotion.js';
+
 // Retarget the supplied south-facing lion's eight-step walk and nine-step
 // crouch / rear / paw-strike / recovery onto each monster's existing artwork.
 // These are motion controls, not replacement lion artwork or new directions.
@@ -37,46 +39,29 @@ export function quadrupedAttackPose(progress, skill = false) {
   return { ...pose, frame, col: pose.col + (skill ? 4 : 0) };
 }
 
-// Move intact foot patches about their hips; avoid the old horizontal strips
-// which stretched paws into ribbons. Torso overlaps the attachment points.
+const pawPose = phase => quadrupedWalkPose(phase).legs[0];
+
 export function drawQuadrupedFrame(ctx, sheet, def, m, progress, bodyPx) {
-  const a = def.art, c = sheet.cell, k = c / 384, s = bodyPx / a.bodyHeight;
+  const a = def.art, c = sheet.cell, s = bodyPx / a.bodyHeight;
   const attacking = m.attackAnim > 0 && !m.dead;
   const attack = attacking ? quadrupedAttackPose(progress, m.animKind === 'skill') : null;
-  const walk = quadrupedWalkPose(m.walkPhase || 0, m.dead || attacking ? 0 : (m.walkWeight ?? (m.moving ? 1 : 0)));
-  const col = attack?.col ?? 3, sx = col * c, sy = a.row * c;
-  const dx = -a.centerX * s, dy = -a.footY * s;
+  const weight = m.dead || attacking ? 0 : (m.walkWeight ?? (m.moving ? 1 : 0));
+  const phase = m.walkPhase || 0;
+  const col = attack?.col ?? 3;
   ctx.save();
-  // Feet stay at ground level during compression; front rises around hind feet.
+  // Keep the attack sequence intact. Walking compresses about the foot line
+  // instead of raising every paw off the ground at once.
   if (attack) {
     ctx.translate(-attack.reach * bodyPx, 0);
     ctx.rotate(attack.rear * .65);
     ctx.scale(1 + attack.crouch * .25, 1 - attack.crouch);
-  } else ctx.translate(0, -walk.bob * bodyPx);
-  if (attacking || m.dead || !(m.walkWeight ?? (m.moving ? 1 : 0))) {
-    ctx.drawImage(sheet.src, sx, sy, c, c, dx, dy, 384 * s, 384 * s);
-  } else {
-    const cut = Math.floor((a.footY - a.bodyHeight * .32) * k);
-    const left = Math.max(0, Math.floor((a.centerX - a.bodyWidth * .55) * k));
-    const right = Math.min(c, Math.ceil((a.centerX + a.bodyWidth * .55) * k));
-    if (left) ctx.drawImage(sheet.src, sx, sy + cut, left, c - cut, dx, dy + cut / k * s, left / k * s, (c - cut) / k * s);
-    if (right < c) ctx.drawImage(sheet.src, sx + right, sy + cut, c - right, c - cut, dx + right / k * s, dy + cut / k * s, (c - right) / k * s, (c - cut) / k * s);
-    for (let leg = 0; leg < 4; leg++) {
-      const x0 = Math.round(left + (right - left) * leg / 4);
-      const x1 = Math.round(left + (right - left) * (leg + 1) / 4);
-      const pose = walk.legs[leg];
-      const hipX = dx + (x0 + x1) / (2 * k) * s, hipY = dy + cut / k * s;
-      ctx.save();
-      ctx.translate(hipX, hipY);
-      // Affine shear keeps the upper attachment fixed as the paw swings.
-      ctx.transform(1, 0, pose.stride * bodyPx / Math.max(1, (a.footY - cut / k) * s),
-        1 - pose.lift / .32, 0, 0);
-      ctx.drawImage(sheet.src, sx + x0, sy + cut, x1 - x0, c - cut,
-        dx + x0 / k * s - hipX, 0, (x1 - x0) / k * s, (c - cut) / k * s);
-      ctx.restore();
-    }
-    ctx.drawImage(sheet.src, sx, sy, c, cut + 1, dx, dy, 384 * s, (cut + 1) / k * s);
+  } else if (weight > 0) {
+    const { bob } = quadrupedWalkPose(phase, weight);
+    ctx.scale(1 + bob * .5, 1 - bob);
+  }
+  if (weight < 0.1 || !drawGroundedWalk(ctx, sheet, def, phase, s, pawPose)) {
+    ctx.drawImage(sheet.src, col * c, a.row * c, c, c, -a.centerX * s, -a.footY * s, 384 * s, 384 * s);
   }
   ctx.restore();
-  return bodyPx * (1 + (attack?.rear || walk.bob));
+  return bodyPx * (1 + (attack?.rear || 0));
 }

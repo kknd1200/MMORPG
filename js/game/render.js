@@ -9,6 +9,7 @@ import { LOOKS, drawHumanoid, drawMonsterSprite, MONSTER_UNIT_PX } from './sprit
 import { TW, TH, HW, HH, ISO_RX, ISO_RY, Ground, objectSprite, propSprite, drawSprite } from './terrain.js';
 import { img, fxSheet, FX } from './art.js';
 import { NPC_ART } from '../data/npcs.js';
+import { snapAnchor } from './chars.js';
 
 // NPC 외형 (사람형 스프라이트 재사용)
 const NPC_LOOKS = {
@@ -339,7 +340,8 @@ export class Renderer {
     if (art && atlas) {
       const scale=60/art.height, k=atlas.naturalWidth/1024;
       ctx.save();ctx.imageSmoothingEnabled=false;
-      ctx.drawImage(atlas,art.col*256*k,art.row*384*k,256*k,384*k,sx-art.centerX*scale,sy-art.footY*scale,256*scale,384*scale);
+      const [left, top] = snapAnchor(ctx, sx - art.centerX * scale, sy - art.footY * scale);
+      ctx.drawImage(atlas,art.col*256*k,art.row*384*k,256*k,384*k,left,top,256*scale,384*scale);
       ctx.restore();
     }
     const bounce = Math.sin(time * 3) * 2;

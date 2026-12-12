@@ -13,6 +13,15 @@ export const CHAR_SCALE = 1;
 export const CHAR_BODY_PX = 57; // 화면에서 몸 키 (이름표 위치 등)
 
 export const hasChar = (key) => !!CHARS[key];
+// Snap the final foot point in the canvas backing store. Rounding in CSS
+// pixels changes which pixels are doubled as a sprite crosses a 1.25x screen.
+export function snapAnchor(ctx, x, y) {
+  const t = ctx.getTransform?.();
+  if (!t) return [Math.round(x), Math.round(y)];
+  if (t.b || t.c || !t.a || !t.d) return [x, y];
+  return [(Math.round(x * t.a + t.e) - t.e) / t.a,
+          (Math.round(y * t.d + t.f) - t.f) / t.d];
+}
 export const charFiles = (key) => (CHARS[key] ? ['idle', 'fixed-walk', 'normal', 'skill', 'fx-normal', 'fx-skill'].map((n) => `chars/${key}/${n}.webp`) : []);
 
 /**
@@ -39,17 +48,18 @@ export function drawChar(ctx, x, y, s) {
   const row = full ? dir : 0;
   const C = CHAR_CELL, [ox, oy] = CHAR_ORIGIN, sc = CHAR_SCALE * (s.scale || 1);
   ctx.save();
-  ctx.translate(Math.round(x), Math.round(y));
   ctx.imageSmoothingEnabled = false;
-  if (act?.name==='shield_bash') {
-    const pose=shieldBashPose(act.t),angle=CHAR_ANGLES[dir];
-    ctx.translate(Math.cos(angle)*pose.lunge,Math.sin(angle)*pose.lunge*.45);
-    ctx.rotate(-Math.cos(angle)*pose.lean);ctx.scale(1,pose.squash);
-  } else if (act) {
-    const pose=playerMotionPose(act.name,act.t),angle=CHAR_ANGLES[dir];
-    ctx.translate(Math.cos(angle)*pose.reach*sc,(Math.sin(angle)*pose.reach*.45+pose.lift)*sc);
-    ctx.rotate(-Math.cos(angle)*pose.lean);
+  if (act) {
+    // Keep the authored attack silhouette intact. Move its center of mass
+    // instead of resampling a tilted or squashed pixel grid every tick.
+    const bash = act.name === 'shield_bash';
+    const pose = bash ? shieldBashPose(act.t) : playerMotionPose(act.name, act.t);
+    const reach = bash ? pose.lunge : pose.reach;
+    const angle = CHAR_ANGLES[dir];
+    x += Math.cos(angle) * (reach + pose.lean * CHAR_BODY_PX / 2) * sc;
+    y += (Math.sin(angle) * reach * .45 + (pose.lift || 0)) * sc;
   }
+  ctx.translate(...snapAnchor(ctx, x, y));
   if (s.dead) {
     ctx.globalAlpha *= 0.7;
     ctx.translate(0, -6);
@@ -81,7 +91,8 @@ export function drawCharFx(ctx, x, y, fx) {
   const F = CHAR_FX_CELL;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
+  const [left, top] = snapAnchor(ctx, cx - F / 2 * CHAR_SCALE, cy - F / 2 * CHAR_SCALE);
   ctx.drawImage(sheet, (f % 4) * F, fx.dir * F * 2 + Math.floor(f / 4) * F, F, F,
-    Math.round(cx - (F / 2) * CHAR_SCALE), Math.round(cy - (F / 2) * CHAR_SCALE), F * CHAR_SCALE, F * CHAR_SCALE);
+    left, top, F * CHAR_SCALE, F * CHAR_SCALE);
   ctx.restore();
 }

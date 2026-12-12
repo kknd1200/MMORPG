@@ -5,7 +5,7 @@
 //   field   : 지형 + 동/서를 잇는 길, 던전 입구, 필드 보스 터, 사냥 구역(격자)
 //   dungeon : 방과 통로. 올라가는 계단(1층은 필드 입구로), 내려가는 계단, 마지막 층은 보스 방
 // 포탈(portals)에 들어서면 다른 맵으로 이동, spots 는 도착 지점 이름표 (west/east/center/up/down/entrance:d1 ...)
-import { MAPS } from '../data/maps.js';
+import { MAPS, START_MAP } from '../data/maps.js';
 import { npcAppearance, NPC_RESIDENTS } from '../data/npcs.js';
 
 export const TILE_SIZE = 32;
@@ -270,7 +270,10 @@ export class World {
     npc('guide', names[4], cx - 5, cy + 4, '#5aa0c8');
     npc('mercenary', names[5] || '용병단장 가렌', cx - 5, cy - 4, '#c8642c');
     for (const [art,name,x,y,dialogue] of NPC_RESIDENTS[d.id] || []) this.npcs.push({id:`npc_resident_${art}`,kind:'resident',art,name,x:x+.5,y:y+.5,dialogue,color:'#c9b37a'});
-    this.spots.center = { x: cx + 0.5, y: cy + (d.capital ? 0.5 : 4.5) };
+    // 새싹 마을은 남동쪽 지붕이 캐릭터를 가리지 않는 광장 서쪽 큰길에서 시작한다.
+    this.spots.center = d.id === START_MAP
+      ? { x: cx - 2.5, y: cy + 0.5 }
+      : { x: cx + 0.5, y: cy + (d.capital ? 0.5 : 4.5) };
   }
 
   // ------------------------------------------------------------ 필드
