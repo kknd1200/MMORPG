@@ -2,7 +2,9 @@
 import {drawMonsterSprite,loadSheet,MONSTER_UNIT_PX} from '../js/game/sprites.js';
 import '../js/data/maps.js';
 import {MONSTERS} from '../js/data/monsters.js';
-const defs=Object.values(MONSTERS).filter(d=>['gear-01','gear-02','gear-03'].includes(d.art?.sheet)).slice(0,18);
+const byId = new Map(Object.values(MONSTERS).map(d => [d.rosterId, d]));
+const defs = [...byId.values()].filter(d => /^GEAR-0[1-3]-/.test(d.rosterId))
+  .sort((a,b) => a.rosterId.localeCompare(b.rosterId));
 for(const d of defs)loadSheet(d.art.sheet);
 const ctx=document.querySelector('canvas').getContext('2d'),im=new Image();im.src='../assets/environment/cave-entrance.webp';
 function frame(t){ctx.fillStyle='#465238';ctx.fillRect(0,0,1000,700);if(im.complete&&im.naturalWidth)ctx.drawImage(im,300,15,400,400*im.height/im.width);defs.forEach((d,i)=>{const x=90+(i%6)*162,y=340+Math.floor(i/6)*120;ctx.fillStyle='#eee';ctx.textAlign='center';ctx.fillText(d.name,x,y+25);drawMonsterSprite(ctx,x,y,{id:i,facing:{x:-1,y:0},moving:true,walkWeight:1,walkPhase:t/600*Math.PI*2,attackAnim:0},d,d.size*32,t/1000);});requestAnimationFrame(frame)}requestAnimationFrame(frame);

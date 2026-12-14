@@ -1,4 +1,4 @@
-// 스킬 정의 — 직업마다 8개 (그림: 「환생 루프」 스킬 이펙트 · 아이콘, assets/skills/<직업>_a1~a8)
+// 스킬 정의 — 직업마다 8개. 이펙트·아이콘의 시트 좌표는 skill-art.js 참조.
 //
 // kind
 //   damage     : 단일 대상 피해
@@ -306,9 +306,9 @@ export const SKILLS = {
 // 기본 공격 · 상태이상 · 레벨업 이펙트
 export const BASIC_FX = {
   knight: { sheet: 'knight_basic', scale: 0.95, z: 26 },
-  elf: { sheet: 'archer_basic', scale: 0.9, z: 24, proj: 'flight_arrow_steel' },
-  mage: { sheet: 'mage_basic', scale: 0.8, z: 26, proj: 'flight_bolt_arcane' },
-  priest: { sheet: 'priest_basic', scale: 0.85, z: 26, proj: 'flight_bolt_holy' },
+  elf: { sheet: 'archer_basic', scale: 0.9, z: 24, proj: 'archer_basic' },
+  mage: { sheet: 'mage_basic', scale: 0.8, z: 26, proj: 'mage_basic' },
+  priest: { sheet: 'priest_basic', scale: 0.85, z: 26, proj: 'priest_basic' },
   warrior: { sheet: 'warrior_basic', scale: 0.95, z: 22 },
 };
 
@@ -316,11 +316,11 @@ export const STATUS_FX = {
   slow: { sheet: 'mage_a2', scale: 0.8, z: 24 },
   burn: { sheet: 'mage_a1', scale: 0.8, z: 24 },
   poison: { sheet: 'archer_a3', scale: 0.8, z: 20 },
-  bleed: { sheet: 'warrior_a1', scale: 0.8, z: 26 },
+  bleed: { sheet: 'warrior_a3', scale: 0.8, z: 26 },
   expose: { sheet: 'archer_a4', scale: 0.8, z: 26 },
 };
 
-export const LEVELUP_FX = { sheet: 'priest_a4', scale: 1.8, z: 44 };
+export const LEVELUP_FX = { sheet: 'level_up', scale: 1.0, z: 36 };
 
 // 상태 · 버프 아이콘 (assets/ui)
 export const STATUS_ICON = { st_slow: 'frost', st_burn: 'burn', st_poison: 'poison', st_bleed: 'bleed', st_expose: 'shock', courage: 'potion' };

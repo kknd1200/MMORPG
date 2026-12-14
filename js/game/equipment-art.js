@@ -1,6 +1,5 @@
 import {ITEMS,canEquip} from '../data/items.js';
-import {REBIRTH_ATLAS} from '../data/rebirth-items.js';
-import {ITEM_ICON_ATLAS,ITEM_ICON_CELLS} from '../data/item-icons.js';
+import {ITEM_ICON_ATLAS} from '../data/item-icons.js';
 import {EQUIPMENT_RIG} from '../data/equipment-rig.js';
 import {equipmentGrip} from '../data/equipment-grips.js';
 import {img} from './art.js';
@@ -14,10 +13,7 @@ export function visibleEquipment(state){
  return {main,off};
 }
 export function equipmentArt(item){
- if(item.art)return {...item.art,xy:item.art.xy};
- if(item.atlas)return {...REBIRTH_ATLAS,xy:item.atlas};
- const cell=ITEM_ICON_CELLS[item.baseId || Object.keys(ITEMS).find(id=>ITEMS[id]===item)];
- return cell==null?null:{path:ITEM_ICON_ATLAS.path,cell:ITEM_ICON_ATLAS.cell,xy:[cell%ITEM_ICON_ATLAS.columns*ITEM_ICON_ATLAS.cell,Math.floor(cell/ITEM_ICON_ATLAS.columns)*ITEM_ICON_ATLAS.cell]};
+ return item?.atlas ? {...ITEM_ICON_ATLAS,xy:item.atlas} : null;
 }
 
 function texture(item){
@@ -25,7 +21,6 @@ function texture(item){
  const key=art.path+':'+art.xy.join(',');if(itemCache.has(key))return itemCache.get(key);
  const image=img(art.path);if(!image)return null;
  const c=canvas(art.cell,art.cell),ctx=c.getContext('2d');ctx.drawImage(image,...art.xy,art.cell,art.cell,0,0,art.cell,art.cell);
- if(!item.atlas && !item.art){const data=ctx.getImageData(0,0,c.width,c.height),p=data.data;for(let i=0;i<p.length;i+=4)if(p[i]>60 && p[i+2]>60 && p[i]>p[i+1]*2.5 && p[i+2]>p[i+1]*2.5)p[i+3]=0;ctx.putImageData(data,0,0);}
  if(itemCache.size>=128)itemCache.delete(itemCache.keys().next().value);itemCache.set(key,c);return c;
 }
 export function equipmentBody(_original,sprite,action,row,col){

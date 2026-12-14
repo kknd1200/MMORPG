@@ -13,10 +13,11 @@ import { QUADRUPED_ATTACK_SECONDS, QUADRUPED_SKILL_SECONDS, QUADRUPED_IMPACT } f
 // 인게임 루프: 이동 / 전투 / 스킬 / 아이템 / 입력
 import { CLASSES } from '../data/classes.js';
 import { SKILLS, BASIC_FX, STATUS_FX, LEVELUP_FX, STATUS_ICON } from '../data/skills.js';
-import { preload, fxSheet, fxIcon, statusIcon } from './art.js';
+import { preload, fxSheet, fxIcon, statusIcon, fxDuration } from './art.js';
 import { MAX_MERCS, MERC_REFRESH_COST, mercOffers, createMerc, fillSlots, learnedSkills, skillBook, condOk, shareExp } from '../systems/party.js';
 import { ITEMS, INVENTORY_SIZE, SHOPS, sellPrice, canEquip } from '../data/items.js';
 import { MONSTERS } from '../data/monsters.js';
+import { MONSTER_EFFECTS, MONSTER_MOVES } from '../data/monster-effects.js';
 import { MAPS, START_MAP, bossWindow, formatClock, mapTitle, teleportDestinations } from '../data/maps.js';
 import * as S from '../systems/stats.js';
 import { World, WORLD_VERSION } from './world.js';
@@ -104,9 +105,11 @@ export class Game {
     this.travelIntent = null;
     this.clockOffset = 0; // 필드 보스 시간 확인용 (테스트에서 시계를 앞당길 때)
 
-    // 그림 미리 불러오기: 직업 스킬 이펙트 · 아이콘 (캐릭터는 코드로 그림)
+    // 직업별 그림과 공통 아이콘, 몬스터 투사체, 고용·회복 이펙트를 미리 불러온다.
     for (const u of this.units()) this.preloadUnit(u);
     preload([
+      'mfx/m0.webp', 'mfx/m1.webp',
+      fxIcon(), fxSheet('flight_arrow_steel'), fxSheet('flight_bolt_holy'), fxSheet('priest_a5'),
       ...Object.values(STATUS_FX).map((f) => fxSheet(f.sheet)), fxSheet(LEVELUP_FX.sheet),
       ...['bleed', 'burn', 'frost', 'poison', 'shock', 'guard', 'roar', 'instinct', 'seed', 'scroll', 'potion'].map(statusIcon),
     ]);
@@ -150,7 +153,8 @@ export class Game {
     // Include hired allies before their first stride or attack.
     if (u.ent.isMerc && typeof Image !== 'undefined') void preloadHeroActions(u.char);
     const fx = [...cls.skills.map((id) => SKILLS[id]), BASIC_FX[u.char.classId]].flatMap((x) => [x?.fx?.sheet || x?.sheet, x?.proj]).filter(Boolean);
-    preload([...fx.map(fxSheet), ...cls.skills.map((id) => fxIcon(SKILLS[id].fx.sheet))]);
+    if (u.char.classId === 'knight') fx.push('knight_dash');
+    preload(fx.map(fxSheet));
   }
 
   // 용병단장: 이 마을의 용병 목록 (1시간마다 바뀜)
@@ -759,6 +763,7 @@ export class Game {
     u.cooldowns[sk.id] = this.time + sk.cooldown * (1 - Math.min(.5,S.itemModifiers(u.char,u.buffs).cdr || 0));
     // 성공한 시전만 동작 시간을 차지한다. 시전 중 일반공격이 끼어들지 않게 한다.
     u.ent.castAction = skillMotion(sk);
+    u.ent.castSkillId = sk.id;
     u.ent.castAnimDuration = PLAYER_ACTION_SECONDS;
     u.ent.castAnim = PLAYER_ACTION_SECONDS;
     u.ent.motionFacing = {...(u.ent.facing || {x:0,y:1})};
@@ -782,7 +787,7 @@ export class Game {
       const d = dist(p, m) || 1;
       const tx = m.x - ((m.x - p.x) / d) * 1, ty = m.y - ((m.y - p.y) / d) * 1;
       if (!this.world.blocked(tx, ty, p.radius)) {
-        this.fx({ sheet: 'knight_a7', scale: 1, z: 20 }, p, 0, this.leftOf(p, m));
+        this.fx({ sheet: 'knight_dash', scale: 1, z: 25 }, { x: tx, y: ty }, 0, false, { x: p.x, y: p.y });
         p.x = tx; p.y = ty; this.clearPath(p);
       }
     }
@@ -827,7 +832,7 @@ export class Game {
   // flip: 이펙트 그림은 오른쪽을 향해 그려져 있음 → 화면 왼쪽을 향하면 좌우 반전
   fx(spec, at, delay = 0, flip = false, attackOrigin = null) {
     if (!spec?.sheet) return;
-    this.effects.push({ type: 'sheet', key: spec.sheet, x: at.x, y: at.y, z: spec.z ?? 24, scale: spec.scale || 1, t: -delay, life: spec.life || 0.6, follow: at, flip, attackOrigin, startFrame:spec.startFrame, reverse:spec.reverse });
+    this.effects.push({ type: 'sheet', key: spec.sheet, x: at.x, y: at.y, z: spec.z ?? 24, scale: spec.scale || 1, t: -delay, life: spec.life || fxDuration(spec.sheet), follow: at, flip, attackOrigin, startFrame:spec.startFrame, reverse:spec.reverse });
   }
 
   // a 에서 b 가 화면 왼쪽인지 (아이소메트릭: 화면 x = 월드 x − y)
@@ -1153,6 +1158,7 @@ export class Game {
     m.slamTarget = null;
     m.animKind = 'skill'; m.animDur = 0.5; m.attackAnim = 0.5;
     this.effects.push({ type: 'ring', x: at.x, y: at.y, r: slam.radius, t: 0, life: 0.45, color: '#ff8a3a' });
+    this.fx({ sheet: 'mob15', scale: 1.5, z: 12, life: .5 }, at, 0, false, { x: m.x, y: m.y });
     this.effects.push({ type: 'shake', t: 0, life: 0.3, power: 6 });
     if (m.dead) return;
     // 예고 범위 안의 파티원 모두 피해
@@ -1173,14 +1179,29 @@ export class Game {
     } else this.monsterAttackImpact(m, def, u);
   }
 
+  // 기본 공격·스킬의 그림만 재생한다. 명중과 피해 시점은 기존 전투 로직이 결정한다.
+  monsterEffect(m, def, target, skill, color) {
+    const moves = MONSTER_MOVES[def.rosterId];
+    const slot = skill ? def.active.indexOf(skill) + 1 : 0;
+    const sheet = 'mob' + moves?.[slot];
+    const effect = MONSTER_EFFECTS[sheet];
+    if (!effect) {
+      if (def.projectile) this.addProjectile(m, target, def.projectile, color);
+      this.fx(STATUS_FX[skill?.effect] || { sheet: 'warrior_a3', scale: .7, z: 24 }, target);
+      return;
+    }
+    let delay = 0;
+    if (effect.travel || (def.projectile && !effect.self)) {
+      const flight = effect.travel ? sheet : 'mob' + moves[0];
+      delay = this.addProjectile(m, target, def.projectile || 'bolt', color, flight);
+    }
+    const life = (8 - effect.travel) * (skill ? .07 : .04);
+    this.fx({ sheet, z: 28, life }, effect.self ? m : target, delay, false, { x: m.x, y: m.y });
+  }
+
   monsterAttackImpact(m, def, u) {
     if (m.forcedPull) return;
-    const e = u.ent;
-    if (def.projectile) {
-      this.addProjectile(m, e, def.projectile, def.projectile === 'bolt' ? def.color : '#d8c8a0');
-    } else {
-      this.effects.push({ type: 'slash', x: e.x, y: e.y, t: 0, life: 0.2, color: '#ff6060' });
-    }
+    this.monsterEffect(m, def, u.ent, null, def.projectile === 'bolt' ? def.color : '#d8c8a0');
     this.monsterHit(m, def, 1, 0, u);
   }
 
@@ -1215,8 +1236,7 @@ export class Game {
     this.floatText(m, sk.name, color, 13);
     const impact = () => {
       if (m.dead || m.forcedPull || p.dead || !this.hasAttackLine(m, p)) return;
-      if (def.projectile) this.addProjectile(m, p, def.projectile, color);
-      this.fx(STATUS_FX[sk.effect] || { sheet: 'warrior_a1', scale: 0.8, z: 24 }, p, def.projectile ? 0.25 : 0.12);
+      this.monsterEffect(m, def, p, sk, color);
       let landed = false;
       for (let i = 0; i < (sk.pulses || 1); i++) {
         if (p.dead) break;
@@ -1306,6 +1326,7 @@ export class Game {
     }
     m.hp -= dmg;
     m.hurtFlash = 0.12;
+    m.hurtTime = this.time;
     this.floatText(m, `${dmg}`, color, 16, delay);
     this.aggro(m, u);
     if (m.hp <= 0) this.killMonster(m);

@@ -1,3 +1,4 @@
+import { fxSheet, fxIcon } from '../js/game/art.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CLASSES } from '../js/data/classes.js';
@@ -40,8 +41,8 @@ test('전사(용병) 스킬 8개 · 그림 파일', () => {
   assert.equal(CLASSES.warrior.skills.length, 8);
   assert.ok(CLASSES.warrior.hireOnly);
   for (const id of CLASSES.warrior.skills) {
-    assert.ok(asset(`skills/${SKILLS[id].fx.sheet}.webp`), id);
-    assert.ok(asset(`skills/${SKILLS[id].fx.sheet}-icon.webp`), id);
+    assert.ok(asset(fxSheet(SKILLS[id].fx.sheet)), id);
+    assert.ok(asset(fxIcon(SKILLS[id].fx.sheet)), id);
   }
 });
 

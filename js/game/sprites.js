@@ -538,13 +538,13 @@ export function drawMonsterSprite(ctx, x, y, m, def, r, time) {
   const weight = m.walkWeight ?? (m.moving ? 1 : 0);
   const walk = Math.sin(m.walkPhase || 0) * weight;
   const sheet = def.art && sheetImage(def.art.sheet);
-  // 시트 그림은 왼쪽을 보고 그려져 있음 → 오른쪽을 볼 때 뒤집기
-  const facingX = (m.visualFacing || m.facing).x;
-  const direction = Math.abs(facingX) > 0.18 ? Math.sign(facingX) : (m.spriteFacing || 1);
-  const flip = sheet ? -direction : direction;
-  const lungeDir = sheet ? -flip : flip;
+  const facing = m.visualFacing || m.facing;
+  const pose = sheet?.actions && atlasPose(m, facing, sheet.actions, time, prog, weight);
+  // 기존 8열 시트는 왼쪽, 방향별 15열 시트는 오른쪽을 기준으로 그림
+  const direction = Math.abs(facing.x) > 0.18 ? Math.sign(facing.x) : (m.spriteFacing || 1);
+  const flip = pose ? pose.flip : sheet ? -direction : direction;
   ctx.save();
-  const anchorX = x + lungeDir * atk * r * (sheet ? 0.2 : 0.35);
+  const anchorX = pose ? x : x + direction * atk * r * (sheet ? 0.2 : 0.35);
   ctx.translate(...snapAnchor(ctx, anchorX, y));
   if (m.dead) {
     const k = Math.min(1, (time - m.deathTime) / 0.7);
@@ -553,6 +553,7 @@ export function drawMonsterSprite(ctx, x, y, m, def, r, time) {
   }
   ctx.scale(flip, 1);
   const paint = () => {
+    if (pose) return drawAtlasPose(ctx, sheet, def, pose);
     if (sheet) return drawSheetFrame(ctx, sheet, def, m, prog, time);
     const draw = SHAPES[def.shape || FAMILY_SHAPE[def.family]] || SHAPES.goblin;
     return draw({ ctx, r, color: def.color, pal: def.palette || FALLBACK_PAL, walk, atk, time, m, def }) ?? r * 2.4;
@@ -570,27 +571,67 @@ export function drawMonsterSprite(ctx, x, y, m, def, r, time) {
 }
 
 // ---------------------------------------------------------------- 스프라이트 시트 몬스터
-// 시트: 384px 칸, 가로 8포즈(1~4 공격, 5~8 스킬, 대기 = 4번째) × 세로 6마리
+// 기존 시트: 384px 칸, 가로 8포즈(1~4 공격, 5~8 스킬, 대기 = 4번째) × 세로 6마리
 const SHEET_CELL = 384;
-const SHEET_W = SHEET_CELL * 8, SHEET_H = SHEET_CELL * 6; // 8포즈 × 6마리
-const SHEET_BASE = new URL('../../assets/monsters/', import.meta.url);
+// 방향별 시트: 128px 칸, 가로 15프레임 × 5방향(남·남동·동·북동·북) × 3~4동작
+const ATLAS_CELL = 128, ATLAS_FRAMES = 15;
+// 일부 자세가 칸 경계에 닿는 원화는 시트 전체를 미리 축소하면 옆 프레임의 색이 섞임
+const EDGE_TO_EDGE = new Set(['mon15/slime_king_charhui', 'mon15/death_knight']);
+const SHEET_BASE = new URL('../../assets/', import.meta.url);
 const sheets = new Map();
 // 플레이어 키(약 62px, 투구 포함)를 몬스터 원본의 "영웅 키 100" 에 맞춤 → 몸 높이(px) = 58 × size
 export const MONSTER_UNIT_PX = 58;
+
+function atlasPose(m, facing, actions, time, progress, weight) {
+  const turn = Math.round(Math.atan2(facing.x, facing.y) * 4 / Math.PI);
+  const group = Math.abs(turn);
+  const flip = turn < 0 && group !== 4 ? -1 : 1;
+  const hit = m.hurtTime == null ? -1 : Math.floor((time - m.hurtTime) * 22.5);
+  let action = 0;
+  let frame = Math.floor((m.dead ? m.deathTime : time) * 11.25 + (Number(m.id) || 0)) % ATLAS_FRAMES;
+  if (!m.dead && m.attackAnim > 0) {
+    action = 2; // 일반 공격과 스킬 모두 원화의 공격 동작을 전투 시간에 맞춤
+    frame = Math.min(ATLAS_FRAMES - 1, Math.floor(Math.max(0, progress) * ATLAS_FRAMES));
+  } else if (!m.dead && hit >= 0 && hit < ATLAS_FRAMES) {
+    action = 1;
+    frame = hit;
+  } else if (!m.dead && weight > 0.25) {
+    // 걷기 행이 없는 몬스터도 다리를 분할하거나 늘이지 않고 온전한 대기 그림을 재생
+    action = actions === 4 ? 3 : 0;
+    const phase = (m.walkPhase || 0) / TAU;
+    frame = Math.floor((phase - Math.floor(phase)) * ATLAS_FRAMES);
+  }
+  return { row: group * actions + action, frame, flip };
+}
+
+function drawAtlasPose(ctx, sheet, def, pose) {
+  const h = MONSTER_UNIT_PX * def.size;
+  const scale = h / def.art.bodyHeight;
+  const c = sheet.cell;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(sheet.src, pose.frame * c, pose.row * c, c, c,
+    -def.art.centerX * scale, -def.art.footY * scale, ATLAS_CELL * scale, ATLAS_CELL * scale);
+  return h;
+}
 
 // 시트 캐시: name → { src, cell, ready, failed, cellPx }
 // 원본 시트(3072×2304, 디코딩 시 약 28MB)를 실제로 그려지는 크기로 한 번만 줄여서 보관 → 메모리·그리기 비용 절감
 function sheetEntry(name, cellPx = SHEET_CELL) {
   let s = sheets.get(name);
   if (s) return s;
-  s = { src: null, cell: SHEET_CELL, ready: false, failed: false, cellPx: Math.min(SHEET_CELL, Math.max(48, Math.ceil(cellPx))) };
+  const atlas = name.startsWith('mon15/');
+  const cell = atlas ? ATLAS_CELL : SHEET_CELL;
+  const columns = atlas ? ATLAS_FRAMES : 8;
+  if (EDGE_TO_EDGE.has(name)) cellPx = cell;
+  s = { src: null, cell, ready: false, failed: false, cellPx: Math.min(cell, Math.max(48, Math.ceil(cellPx))) };
   sheets.set(name, s);
-  const url = new URL(`${name}.webp`, SHEET_BASE).href;
-  const k = s.cellPx / SHEET_CELL;
+  const url = new URL(`${atlas ? '' : 'monsters/'}${name}.webp`, SHEET_BASE).href;
+  const k = s.cellPx / cell;
   const done = (src, w) => {
     if (sheets.get(name) !== s) { src.close?.(); return; } // 불러오는 사이 해제됨
     s.src = src;
-    s.cell = SHEET_CELL * (w / SHEET_W);
+    s.cell = w / columns;
+    if (atlas) s.actions = Math.round(src.height / s.cell / 5);
     s.ready = true;
   };
   const viaImage = () => {
@@ -614,7 +655,8 @@ function sheetEntry(name, cellPx = SHEET_CELL) {
     fetch(url)
       .then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
       .then((b) => createImageBitmap(b, {
-        resizeWidth: Math.round(SHEET_W * k), resizeHeight: Math.round(SHEET_H * k), resizeQuality: 'high',
+        // 원본 비율을 유지하면 15행과 20행 모두 정수 칸으로 축소됨
+        resizeWidth: columns * s.cellPx, resizeQuality: 'high',
       }))
       .then((bmp) => done(bmp, bmp.width))
       .catch(() => { if (sheets.get(name) === s && !s.ready) viaImage(); });
@@ -660,7 +702,8 @@ export function sheetStats() {
 
 /** def 몬스터가 화면에 그려질 때 시트 한 칸의 크기(px) */
 export function sheetCellPx(def) {
-  return SHEET_CELL * (MONSTER_UNIT_PX * def.size) / def.art.bodyHeight;
+  const cell = def.art.sheet.startsWith('mon15/') ? ATLAS_CELL : SHEET_CELL;
+  return cell * (MONSTER_UNIT_PX * def.size) / def.art.bodyHeight;
 }
 
 export function preloadSheets(names) { for (const n of names) sheetEntry(n); }

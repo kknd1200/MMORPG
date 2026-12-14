@@ -58,7 +58,8 @@ test('drops roll each copy independently, preserve catalog templates and retain 
   const g=Object.create(Game.prototype);g.char=saved;g.leader={id:'player',char:saved};g.selUnit=()=>g.leader;g.log=()=>{};g.hud={markDirty(){}};
   g.equip(0);assert.equal(g.char.equipment.weapon,a);assert.equal(equipmentTotals(g.char).atk,stats.atk);assert.equal(itemModifiers(g.char).block,stats.bonuses.block);
   const actual=attackPower(g.char);g.unequip('weapon');g.equip(g.char.inventory.findIndex(e=>e.id===a));assert.equal(attackPower(g.char),actual);
-  assert.match(itemIcon(a),/rebirth-items.webp/);assert.match(itemIcon(createEquipmentInstance(o,'long_sword')),/icons.webp/);
+  assert.match(itemIcon(a),/rebirth-items\.webp/);
+  assert.equal(itemIcon(createEquipmentInstance(o,'long_sword')),itemIcon('long_sword'));
   const compare=itemComparisonMarkup({selUnit:()=>g.leader},b);assert.ok(compare.includes(String(ITEMS[b].atk)));assert.match(compare,/방패 막기/);
 });
 

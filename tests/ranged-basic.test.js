@@ -1,3 +1,4 @@
+import { fxSheet } from '../js/game/art.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -25,7 +26,7 @@ for(const id of ['elf','mage','priest']) {
  test(`${id}: basic projectile uses existing art and delays hit effects until arrival`,()=>{
    const {g,u,target,calls}=fixture(id);g.unitAttack=Game.prototype.unitAttack;
    Object.assign(g,{addProjectile(from,to,kind,color,sheet){calls.projectiles.push({from,to,sheet});return .4},fx(fx,m,delay){assert.equal(delay,.4)},damageMonster(m,damage,color,delay){assert.equal(delay,.4)},floatText(m,text,color,size,delay){assert.equal(delay,.4)},aggro(){}});
-   g.unitAttack(u,target);assert.equal(calls.projectiles.length,1);assert.equal(calls.projectiles[0].sheet,BASIC_FX[id].proj);assert.ok(fs.existsSync(new URL(`../assets/skills/${BASIC_FX[id].proj}.webp`,import.meta.url)));assert.equal(u.char.mp,0);assert.equal(CLASSES[id].attackType,'ranged');
+   g.unitAttack(u,target);assert.equal(calls.projectiles.length,1);assert.equal(calls.projectiles[0].sheet,BASIC_FX[id].proj);assert.ok(fs.existsSync(new URL(`../assets/${fxSheet(BASIC_FX[id].proj)}`,import.meta.url)));assert.equal(u.char.mp,0);assert.equal(CLASSES[id].attackType,'ranged');
  });
 }
 test('knight and warrior retain melee basic attacks',()=>{

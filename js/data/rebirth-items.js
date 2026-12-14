@@ -1,7 +1,7 @@
 import {EXTRA_EQUIPMENT} from './extra-equipment.js';
 import { REBIRTH_ITEM_SOURCE } from './rebirth-item-source.js';
 
-export const REBIRTH_ATLAS = { path: 'items/rebirth-items.webp', width: 2048, height: 1472, cell: 64 };
+export { ITEM_ICON_ATLAS as REBIRTH_ATLAS } from './item-icons.js';
 const familyNames = ['무기','방어구','장신구','화살','음식','물약','재료','전리품','상자'];
 const slotMap = { helmet:'head', boots:'feet', necklace:'neck', ring:'ring1' };
 export const MODIFIER_LABELS = { atkPct:'공격력',drPct:'받는 피해 감소',critRate:'치명타 확률',critDmg:'치명타 피해',accPct:'명중률',cdr:'스킬 재사용 감소',regen:'초당 HP 재생',lifesteal:'흡혈',expPct:'경험치',goldPct:'골드',block:'방패 막기',skillDmg:'스킬 피해',double:'추가 타격 확률',execute:'약화된 적 추가 피해',bossDmg:'보스 피해',thorns:'피해 반사',venom:'독 추가 피해',atkSpd:'공격속도',hpFlat:'HP'};

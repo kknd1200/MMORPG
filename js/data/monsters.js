@@ -14,6 +14,7 @@ import { rebirthDrops } from './rebirth-items.js';
 //   passive[]: { kind(fury|haste|mend|focus|hide), value }
 //   art: 스프라이트 시트 정보, size: 그림 크기 배율, color: 대표색
 import { ROSTER } from './rebirth-roster.js';
+import { monsterArt } from './monster-art.js';
 import { monsterBase } from '../systems/balance.js';
 
 // 지역 테마 → 지형 (world.js 의 BIOMES)
@@ -123,7 +124,7 @@ function buildMonster(src, level, rankId) {
     boss: rankId === 'boss' ? { slam: { interval: 8, windup: 1.1, radius: 2.4, mult: 1.8 } } : null,
     size: Math.max(0.3, src.scale) * rank.size,
     color: src.color,
-    art: src.art,
+    art: monsterArt(src),
     drops: [...dropsFor(level, rankId, src.style), ...rebirthDrops(level, rankId)],
   };
 }

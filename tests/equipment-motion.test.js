@@ -6,9 +6,9 @@ import {equipmentGrip} from '../js/data/equipment-grips.js';
 import {ITEMS} from '../js/data/items.js';
 import {drawChar,charFiles} from '../js/game/chars.js';
 import {loadImages} from '../js/game/art.js';
-import {CHAR_ANGLES,CHARS} from '../js/data/chars.js';
+import {CHAR_ANGLES,CHARS,actionDur} from '../js/data/chars.js';
 const pending=[];
-globalThis.Image=class {set src(url){this.url=url;this.height=url.includes('idle.webp')?160:4000;if(url.includes('/rigged/'))pending.push(this);else queueMicrotask(()=>this.onload());}};
+globalThis.Image=class {set src(url){this.url=url;if(url.includes('/rigged/'))pending.push(this);else queueMicrotask(()=>this.onload());}};
 const ctx=()=>({calls:[],save(){},restore(){},translate(){},rotate(){},scale(){},drawImage(...a){this.calls.push(a);}});
 test('all 2000 direction/action frames have finite hand sockets and matching body/hand atlases',()=>{
  let count=0;
@@ -36,16 +36,16 @@ test('wind-up, contact and recovery follow different hands and return to carry a
 });
 test('all classes keep identical fixed artwork when equipment is changed or removed',async()=>{
  await loadImages(Object.keys(CHARS).flatMap(charFiles));
- for(const [key,info] of Object.entries(CHARS))for(let dir=0;dir<8;dir++)for(let f=0;f<8;f++){
+ for(const [key,info] of Object.entries(CHARS))for(let dir=0;dir<8;dir++)for(let f=0;f<15;f++){
   const states=[{},{weapon:'training_sword',shield:'orb_5'},{weapon:'steel_blade',ranged:'training_bow'},null];
   for(const action of ['idle','walk','normal','skill',...(info.classId==='knight'?['shield_bash']:[])]){
-   const t=action==='shield_bash'?f/8+.001:CHARS[key].actions[action]?.durations.slice(0,f).reduce((s,n)=>s+n,0)/1000+.001;
-   const state={sprite:key,classId:info.classId,level:100,facing:{x:Math.cos(CHAR_ANGLES[dir]),y:Math.sin(CHAR_ANGLES[dir])},moving:action==='walk',walk:(f+.01)/8*Math.PI*2,act:['idle','walk'].includes(action)?null:{name:action,t}};
+   const t=(f+.01)/15*actionDur(key,action);
+   const state={sprite:key,classId:info.classId,level:100,facing:{x:Math.cos(CHAR_ANGLES[dir]),y:Math.sin(CHAR_ANGLES[dir])},moving:action==='walk',time:(f+.01)/15*1.336,walk:(f+.01)/15*Math.PI*2,act:['idle','walk'].includes(action)?null:{name:action,t}};
    const renders=states.map(equipment=>{const c=ctx();drawChar(c,0,0,{...state,equipment});return c.calls;});
    assert.equal(renders[0].length,1,`${key}/${action}/${dir}/${f}`);
    for(const calls of renders.slice(1))assert.deepEqual(calls,renders[0]);
    assert.ok(!renders[0][0][0].url.includes('/rigged/'));
-   if(action==='walk')assert.match(renders[0][0][0].url,/fixed-walk.webp$/);
+   if(action==='walk')assert.ok(renders[0][0][0].url.endsWith(charFiles(key)[0]));
   }
  }
  assert.equal(pending.length,0,'runtime must not request equipment body or hand atlases');

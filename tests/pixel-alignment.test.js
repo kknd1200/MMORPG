@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { drawChar, snapAnchor } from '../js/game/chars.js';
+import { drawChar, snapAnchor, charFiles } from '../js/game/chars.js';
 import { loadImages } from '../js/game/art.js';
 import { drawMonsterSprite, loadSheet, releaseSheet } from '../js/game/sprites.js';
 
@@ -25,7 +25,7 @@ test('live attacks and shield bash are aligned after the lunge without stretchin
   globalThis.Image = class {
     set src(url) { this.height = 1280; queueMicrotask(() => this.onload()); }
   };
-  await loadImages(['chars/knight/normal.webp', 'chars/knight/skill.webp']);
+  await loadImages(charFiles('knight'));
   const anchors = [];
   let draws = 0;
   const ctx = {
@@ -35,7 +35,7 @@ test('live attacks and shield bash are aligned after the lunge without stretchin
       assert.ok(Number.isInteger(x * 1.25) && Number.isInteger(y * 1.25));
       anchors.push(x);
     },
-    drawImage(...args) { assert.deepEqual(args.slice(-2), [160, 160]); draws++; }
+    drawImage(...args) { assert.deepEqual(args.slice(-2), args.slice(3, 5)); draws++; }
   };
   for (const name of ['normal', 'motion_invoke', 'shield_bash']) {
     for (const t of [0, .12, .24, .36, .48]) {

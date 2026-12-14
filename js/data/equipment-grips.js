@@ -12,9 +12,5 @@ export function equipmentGrip(item){
  const result={...p,grip:[...p.grip],tip:[...p.tip]};
  // Knight swords are the authored exception: blade down-left, grip up-right.
  if(item.atlas && item.name?.includes('기사검')){result.grip=[43,20];result.tip=[12,53];return result;}
- if(!item.atlas && !item.art){
-  const legacy={sword:[[31,94],[97,13]],greatsword:[[31,94],[103,13]],axe:[[42,88],[87,25]],greataxe:[[42,88],[87,25]],staff:[[47,81],[87,21]],bow:[[43,70],[43,13]],shortbow:[[43,70],[43,13]]}[item.weaponType];
-  if(legacy){result.grip=legacy[0];result.tip=legacy[1];}
- }
  return result;
 }

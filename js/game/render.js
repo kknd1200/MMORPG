@@ -7,7 +7,8 @@ import { MONSTERS } from '../data/monsters.js';
 import { ITEMS } from '../data/items.js';
 import { LOOKS, drawHumanoid, drawMonsterSprite, MONSTER_UNIT_PX } from './sprites.js';
 import { TW, TH, HW, HH, ISO_RX, ISO_RY, Ground, objectSprite, propSprite, drawSprite } from './terrain.js';
-import { img, fxSheet, FX } from './art.js';
+import { img, fxSheet } from './art.js';
+import { drawEffect } from './effects.js';
 import { NPC_ART } from '../data/npcs.js';
 import { snapAnchor } from './chars.js';
 
@@ -169,7 +170,7 @@ export class Renderer {
       if (it.e === p) drawnPlayer = true;
       else if (drawnPlayer && !covered && it.s) {
         const x0 = it.x - it.s.ax, y0 = it.y - it.s.ay;
-        covered = x0 < pbx + 10 && x0 + it.s.w > pbx - 10 && y0 < pby - 6 && y0 + it.s.h > pby - 58;
+        covered = x0 < pbx + 10 && x0 + it.s.w > pbx - 10 && y0 < pby - 6 && y0 + it.s.h > pby - 67;
       }
       if (it.s) drawSprite(ctx, it.s, it.x, it.y);
       else if (it.cave) this.drawCave(it.cave, t);
@@ -297,7 +298,7 @@ export class Renderer {
       walk: p.walkPhase,
       moving: p.moving, motion: p.walkWeight,
       attack: (p.attackAnim || 0) / PLAYER_ACTION_SECONDS,
-      castAction:p.castAction,
+      castAction:p.castAction, castSkillId:p.castSkillId,
       cast: (p.castAnim || 0) / (p.castAnimDuration || PLAYER_ACTION_SECONDS),
       weaponColor: weapon?.icon?.color,
       armorId: ch.equipment?.armor,
@@ -305,7 +306,7 @@ export class Renderer {
       dead: p.dead,
       time: game.time,
     });
-    if (!ghost) nameTag(ctx, sx, sy - 66, ch.name, '#ffffff');
+    if (!ghost) nameTag(ctx, sx, sy - 78, ch.name, '#ffffff');
   }
 
   // 용병: 도트 캐릭터 + 초록 이름표 + 작은 HP 바
@@ -318,12 +319,13 @@ export class Renderer {
       classId: ch.classId, gender: ch.gender, look: LOOKS[ch.classId] || LOOKS.knight,
       equipment:ch.equipment,level:ch.level,
       facing: screenDir((e.castAnim > 0 || e.attackAnim > 0) && e.motionFacing || e.visualFacing || e.facing), walk: e.walkPhase, moving: e.moving, motion: e.walkWeight,
-      attack: (e.attackAnim || 0) / PLAYER_ACTION_SECONDS, castAction:e.castAction, cast: (e.castAnim || 0) / (e.castAnimDuration || PLAYER_ACTION_SECONDS),
+      attack: (e.attackAnim || 0) / PLAYER_ACTION_SECONDS, castAction:e.castAction, castSkillId:e.castSkillId,
+      cast: (e.castAnim || 0) / (e.castAnimDuration || PLAYER_ACTION_SECONDS),
       weaponColor: ITEMS[ch.equipment?.weapon]?.icon?.color, armorId: ch.equipment?.armor,
       hurt: !e.dead && hurtT < 0.15 ? 1 - hurtT / 0.15 : 0, dead: e.dead, time: game.time,
     });
     if (e.dead) return;
-    const top = sy - 66;
+    const top = sy - 78;
     nameTag(ctx, sx, top, ch.name, game.selectedId === u.id ? '#ffe680' : '#9effa0');
     ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(sx - 15, top + 3, 30, 4);
     ctx.fillStyle = '#4ad04a'; ctx.fillRect(sx - 14, top + 4, 28 * Math.max(0, ch.hp / ch.maxHp), 2);
@@ -429,35 +431,40 @@ export class Renderer {
         ctx.fillStyle = fx.color;
         ctx.fillText(fx.text, x, y);
       } else if (fx.type === 'sheet') {
-        // 스킬 이펙트 시트 (96px 칸 4×4 = 16프레임)
         if (fx.t < 0) continue;
-        const im = img(fxSheet(fx.key));
+        const path = fxSheet(fx.key);
+        const im = path && img(path);
         if (!im) continue;
-        const first=fx.startFrame || 0,span=FX.frames-first;
-        const f=fx.reverse ? FX.frames-1-Math.min(span-1,Math.floor(k*span)) : first+Math.min(span-1,Math.floor(k*span));
         const at = fx.follow || fx;
-        const x = this.px(at.x, at.y), y = this.py(at.x, at.y) - fx.z;
-        const size = FX.cell * fx.scale;
+        const x = this.px(at.x, at.y), y = this.py(at.x, at.y);
+        const from = fx.attackOrigin;
+        const angle = from ? Math.atan2(y - this.py(from.x, from.y), x - this.px(from.x, from.y)) : 0;
         ctx.globalAlpha = 1;
         ctx.save();
-        ctx.translate(x, y);
-        if (fx.flip) ctx.scale(-1, 1);
-        ctx.drawImage(im, (f % FX.cols) * FX.cell, Math.floor(f / FX.cols) * FX.cell, FX.cell, FX.cell, -size / 2, -size / 2, size, size);
+        ctx.imageSmoothingEnabled = false;
+        ctx.translate(...snapAnchor(ctx, x, y));
+        drawEffect(ctx, im, fx.key, fx, angle);
         ctx.restore();
       } else if (fx.type === 'proj') {
         if (fx.t < 0) continue;
         const wx = fx.x0 + (fx.x1 - fx.x0) * k, wy = fx.y0 + (fx.y1 - fx.y0) * k;
         const x = this.px(wx, wy), y = this.py(wx, wy) - 34;
         ctx.globalAlpha = 1;
-        const pim = fx.sheet && img(fxSheet(fx.sheet));
+        const key = fx.sheet || (fx.kind === 'arrow' ? 'flight_arrow_steel' : 'flight_bolt_holy');
+        const path = fxSheet(key);
+        const pim = path && img(path);
         if (pim) {
-          // 날아가는 화살 · 마법탄 그림 (오른쪽을 보고 있음 → 날아가는 방향으로 회전)
           const dx = fx.x1 - fx.x0, dy = fx.y1 - fx.y0;
           const ang = Math.atan2((dx + dy) * HH, (dx - dy) * HW);
-          const f = Math.floor(fx.t * 24) % FX.frames;
-          const size = FX.cell * 0.8;
-          ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
-          ctx.drawImage(pim, (f % FX.cols) * FX.cell, Math.floor(f / FX.cols) * FX.cell, FX.cell, FX.cell, -size / 2, -size / 2, size, size);
+          ctx.save();
+          ctx.imageSmoothingEnabled = false;
+          ctx.translate(...snapAnchor(ctx, x, y));
+          drawEffect(ctx, pim, key, fx, ang);
+          // 속성 궤적을 그린 좌표계에 화살을 겹쳐 마법탄과 구분한다.
+          if (key.startsWith('flight_arrow_') && path !== fxSheet('flight_arrow_steel')) {
+            const arrow = img(fxSheet('flight_arrow_steel'));
+            if (arrow) drawEffect(ctx, arrow, 'flight_arrow_steel', fx, 0);
+          }
           ctx.restore();
         } else if (fx.kind === 'arrow') {
           const dx = fx.x1 - fx.x0, dy = fx.y1 - fx.y0;
@@ -488,11 +495,6 @@ export class Renderer {
             ctx.lineTo(this.px(fx.x,fx.y)+Math.cos(a)*r*ISO_RX,this.py(fx.x,fx.y)+Math.sin(a)*r*ISO_RY);ctx.stroke();
           }
         }
-      } else if (fx.type === 'slash') {
-        ctx.globalAlpha = 1 - k;
-        ctx.strokeStyle = fx.color; ctx.lineWidth = 3;
-        const x = this.px(fx.x, fx.y), y = this.py(fx.x, fx.y) - 20;
-        ctx.beginPath(); ctx.arc(x, y, 14, -0.5 + k * 2, 1 + k * 2); ctx.stroke();
       }
     }
     ctx.globalAlpha = 1;

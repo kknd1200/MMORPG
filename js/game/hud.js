@@ -15,7 +15,7 @@ import * as S from '../systems/stats.js';
 import { T } from './world.js';
 import { MAPS, BOSS_SCHEDULE, bossWindow, formatClock, mapTitle, teleportDestinations } from '../data/maps.js';
 import { MONSTERS } from '../data/monsters.js';
-import { url as artUrl, fxIcon, statusIcon } from './art.js';
+import { url as artUrl, fxIcon, fxIconPosition, statusIcon } from './art.js';
 import { avatarMarkup, paintAvatars } from '../ui/portraits.js';
 import { CONDITIONS, SKILL_SLOTS, MAX_MERCS, MERC_REFRESH_COST, learnedSkills, skillBook } from '../systems/party.js';
 import { HOTBAR_KEYS } from './game.js';
@@ -38,9 +38,11 @@ function iconHtml(color, text, extra = '') {
   return `<span class="icon" style="--c:${color}">${esc(text)}</span>${extra}`;
 }
 
-// 스킬 아이콘: 「환생 루프」 아이콘 그림 (assets/skills/<이펙트>-icon.webp)
+// 단축칸, 스킬 창, 용병과 패시브 목록이 같은 아이콘 시트를 사용한다.
 function skillIcon(sk) {
-  if (sk.fx?.sheet) return `<img class="icon img" src="${artUrl(fxIcon(sk.fx.sheet))}" alt="${esc(sk.name)}" draggable="false">`;
+  const key = sk.fx?.sheet || sk.id;
+  const position = fxIconPosition(key);
+  if (position) return `<span class="icon skill-art" role="img" aria-label="${esc(sk.name)}" style="background-image:url('${artUrl(fxIcon(key))}');background-position:${position}"></span>`;
   return iconHtml(sk.color, sk.name.slice(0, 2));
 }
 
@@ -402,7 +404,6 @@ export class Hud {
     cv.width = 200;
     this.miniK = cv.width / (w.w + w.h);
     cv.height = Math.ceil((w.w + w.h) * this.miniK / 2);
-    cv.style.width = '200px';
   }
 
   // 맵 이름 띄우기
@@ -529,7 +530,7 @@ export class Hud {
       <div class="pskills">${list}</div>
       <h4>패시브 장착 2칸 <small>선택한 효과만 상시 적용 · MP 소모 없음</small></h4>
       <div class="passive-slots">${[0,1].map(i=>`<label>패시브 ${i+1}<select data-passive-slot="${i}"><option value="">미장착</option>${passiveBook(ch).map(p=>`<option value="${p.id}" ${ch.passiveSlots[i]===p.id?'selected':''}>${esc(p.name)} · ${esc(p.desc)}</option>`).join('')}</select></label>`).join('')}</div>
-      <h4>보유 패시브 4종</h4><div class="passive-list">${passiveBook(ch).map(p=>`<p><b>${esc(p.name)}</b> ${ch.passiveSlots.includes(p.id)?' · 장착 중':''}<br><small>${esc(p.desc)}</small></p>`).join('')}</div>
+      <h4>보유 패시브 4종</h4><div class="passive-list">${passiveBook(ch).map(p=>`<p>${skillIcon(p)}<b>${esc(p.name)}</b> ${ch.passiveSlots.includes(p.id)?' · 장착 중':''}<br><small>${esc(p.desc)}</small></p>`).join('')}</div>
       <small class="hint">자동사냥 '일반공격'일 때는 스킬을 쓰지 않습니다. 파티 버프(투지 · 축복 · 숲의 축복 · 전투 깃발)는 파티 전원에게 걸리고, 치유는 HP가 가장 낮은 파티원에게 갑니다.</small>`;
   }
 

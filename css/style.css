@@ -207,10 +207,11 @@ button.wide { width: 100%; padding: 10px; }
 .tp-row .boss-on { color: #ff9a6a; font-weight: bold; }
 .panel[data-panel="npc"] .body { max-height: 60vh; }
 
-/* 「환생 루프」 그림 아이콘 · 초상화 */
-img.icon.img { padding: 0; background: #0c0d0a; object-fit: cover; image-rendering: auto; }
-.slot .content img.icon.img { width: 44px; height: 44px; border-radius: 4px; }
-.skill-row img.icon.img { width: 40px; height: 40px; }
+/* 스킬 아이콘 · 초상화 */
+.icon.skill-art { padding: 0; background: #0c0d0a no-repeat; background-size: 1600% 1300%; image-rendering: pixelated; }
+.slot .content .icon.skill-art { width: 44px; height: 44px; border-radius: 4px; }
+.skill-row .icon.skill-art { width: 40px; height: 40px; }
+.passive-list .icon.skill-art { float: left; width: 32px; height: 32px; margin-right: 8px; }
 .hud-status { padding-left: 76px; min-height: 78px; }
 .hud-portrait { position: absolute; left: 8px; top: 8px; width: 62px; height: 62px; border: 2px solid var(--panel-border); border-radius: 4px; background: #1a1714; image-rendering: pixelated; }
 .buff.has-icon { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px 1px 1px; }
@@ -235,6 +236,40 @@ canvas.portrait { margin: 0; width: 62px; height: 64px; image-rendering: pixelat
 .hud-portrait { cursor: pointer; }
 .auto-btn.on { background: #3e5a22; border-color: #8acf5a; color: #e8ffd8; font-weight: bold; }
 .panel[data-panel="party"] { left: 250px; top: 120px; width: 470px; }
+/* 고정 좌표가 화면을 벗어나면 초상화와 스킬 목록을 화면 안에 배치한다. */
+@media (max-width: 1050px) {
+  #hud .panel:is([data-panel="char"], [data-panel="skills"], [data-panel="party"], [data-panel="npc"]) {
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 24px);
+  }
+}
+@media (max-width: 480px) {
+  #hud .pskills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #hud .party-overview, #hud .pslots { grid-template-columns: minmax(0, 1fr); }
+}
+/* 좁은 화면에서도 단축칸 8개와 초상화를 가리지 않는다. */
+@media (max-width: 690px) {
+  .hud-bottom { width: min(456px, calc(100% - 16px)); bottom: 8px; }
+  .hud-hotbar { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; padding: 4px; }
+  .hud-hotbar .slot { width: 100%; height: auto; aspect-ratio: 1; }
+  .hud-hotbar .slot .content { inset: 2px; }
+  .hud-hotbar .slot .icon { width: min(100%, 36px); height: min(100%, 36px); }
+  .hud-hint { display: none; }
+  .hud-buttons { right: 8px; bottom: 76px; }
+  .hud-buttons button { font-size: 12px; padding: 6px 8px; }
+  .hud-log { bottom: 76px; left: 8px; max-width: calc(100% - 138px); max-height: 102px; }
+}
+@media (max-width: 540px) {
+  .hud-status { top: 8px; left: 8px; width: calc(100% - 144px); padding: 6px 6px 6px 60px; }
+  .hud-portrait { left: 5px; top: 6px; width: 50px; height: 50px; }
+  #hud .hud-portrait .avatar { width: 100%; height: 100%; }
+  .hud-name { font-size: 12px; }
+  .hud-topright { top: 8px; right: 8px; max-width: 120px; }
+  .hud-zone, .hud-boss { font-size: 11px; padding: 3px; }
+  .hud-minimap { width: 120px; }
+  .hud-party { left: 8px; width: min(220px, calc(100% - 144px)); }
+}
 .ptabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
 .ptab { display: flex; align-items: center; gap: 4px; padding: 3px 8px 3px 3px; }
 .ptab .avatar { margin: 0; width: 26px; height: 26px; vertical-align: middle; image-rendering: pixelated; }
@@ -245,14 +280,14 @@ canvas.portrait { margin: 0; width: 62px; height: 64px; image-rendering: pixelat
 .pslot { position: relative; display: flex; gap: 6px; align-items: center; padding: 6px; background: #1b1914; border: 1px solid #3a3226; border-radius: 4px; cursor: grab; min-height: 54px; }
 .pslot.empty { border-style: dashed; color: var(--muted); }
 .pslot .num { position: absolute; left: 3px; top: 1px; font-size: 10px; color: var(--gold); }
-.pslot img.icon.img, .pslot .icon { width: 38px; height: 38px; }
+.pslot .icon { width: 38px; height: 38px; }
 .icon.blank { background: #12100c; border: 1px dashed #3a3226; }
 .pslot-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .pslot select { font-size: 11px; background: #12100c; color: var(--text); border: 1px solid var(--panel-border); border-radius: 3px; }
 .pskills { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .pskill { display: flex; gap: 4px; align-items: center; padding: 3px; background: #1b1914; border: 1px solid #3a3226; border-radius: 4px; cursor: grab; font-size: 11px; }
 .pskill.locked { opacity: 0.4; cursor: default; }
-.pskill img.icon.img { width: 30px; height: 30px; }
+.pskill .icon.skill-art { width: 30px; height: 30px; }
 .merc-row { display: grid; grid-template-columns: 52px 1fr auto auto; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid rgba(107,90,58,0.35); }
 .merc-row .portrait { width: 48px; height: 48px; }
 .merc-row .price { color: var(--gold); }
@@ -261,7 +296,7 @@ canvas.portrait { margin: 0; width: 62px; height: 64px; image-rendering: pixelat
 .hud-portrait .avatar { display: block; width: 62px; height: 62px; margin: 0; image-rendering: pixelated; }
 
 /* The same atlas crop is used at inventory, equipment, shop and hotbar sizes. */
-.icon.item-art { background-size: 800% 300%; background-repeat: no-repeat; background-color: #17150f; image-rendering: auto; }
+.icon.item-art { background-size: 3200% 2300%; background-repeat: no-repeat; background-color: #17150f; image-rendering: pixelated; }
 
 /* 캐릭터별 장착창과 클릭형 아이템 설명 */
 .panel[data-panel="inv"] { width: 650px; max-width: calc(100vw - 24px); right: 20px; top: 65px; max-height: calc(100% - 145px); }
@@ -340,7 +375,6 @@ canvas.portrait { margin: 0; width: 62px; height: 64px; image-rendering: pixelat
 .atlas-details p { margin:7px 0; }.atlas-details small { color:#bdb49f; }
 @media(max-width:650px){.atlas-pin small{font-size:8px;max-width:80px;overflow:hidden;text-overflow:ellipsis}.atlas-pin{width:15px;height:15px;line-height:12px}.atlas-details{font-size:11px}}
 
-.rebirth-item-art { image-rendering:pixelated; }
 .shop-filters { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:12px 0; }
 .shop-filters input { width:130px; }
 

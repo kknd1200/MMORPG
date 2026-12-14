@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import {PLAYER_MOTIONS,PLAYER_ACTION_SECONDS,PLAYER_IMPACT_SECONDS,skillMotion,playerMotionPose} from '../js/data/skill-motions.js';
 import {SKILLS} from '../js/data/skills.js';
 import {CHARS,CHAR_ANGLES,actionDur,frameAt,hitTimes} from '../js/data/chars.js';
-import {drawHeroSheet,preloadHeroActions} from '../js/game/hero-sheets.js';
+import {drawHeroSheet,preloadHeroActions,heroFrame} from '../js/game/hero-sheets.js';
+import {charFiles} from '../js/game/chars.js';
 import {Game} from '../js/game/game.js';
 import {CLASSES} from '../js/data/classes.js';
 
-globalThis.Image=class{set src(url){this.url=url;this.height=url.includes('/idle.webp')?160:1280;queueMicrotask(()=>this.onload());}};
+globalThis.Image=class{set src(url){this.url=url;queueMicrotask(()=>this.onload());}};
 const context=()=>({draws:[],transforms:[],save(){},restore(){},translate(...v){this.transforms.push(['translate',...v]);},rotate(...v){this.transforms.push(['rotate',...v]);},scale(){assert.fail('motion must never resize or mirror character artwork');},drawImage(...v){this.draws.push(v);}});
 
 test('all current skills choose a compatible motion, keeping the dedicated shield charge',()=>{
@@ -27,7 +28,7 @@ test('all current skills choose a compatible motion, keeping the dedicated shiel
  assert.equal(skillMotion(SKILLS.triple_shot),'motion_shoot');
 });
 
-test('eight 80ms poses play once, strike on phase four, then return to a stable root',()=>{
+test('eight 80ms motion keys align damage and recovery independently of the 15 image frames',()=>{
  for(const key of Object.keys(CHARS))for(const [name,motion] of Object.entries(PLAYER_MOTIONS)){
   assert.equal(actionDur(key,name),PLAYER_ACTION_SECONDS);
   assert.equal(motion.frames.length,8);assert.equal(motion.durations.length,8);
@@ -40,21 +41,27 @@ test('eight 80ms poses play once, strike on phase four, then return to a stable 
  assert.equal(playerMotionPose('motion_guard',.24).lift,2);
 });
 
-test('ten existing appearances and eight directions use their own unchanged source rows for every motion',async()=>{
+test('all 40 skills draw their own 15 frames in all eight directions for each appearance',async()=>{
  for(const [key,ch] of Object.entries(CHARS)){
-  const gender=['knight_female','warrior_female','archer','mage','priest_female'].includes(key)?'female':'male';
-  await preloadHeroActions({classId:ch.classId,gender});
-  for(const [name,motion] of Object.entries(PLAYER_MOTIONS))for(let row=0;row<8;row++)for(let f=0;f<8;f++){
-   const ctx=context(),state={classId:ch.classId,gender,castAction:name,cast:1-(f*.08+.001)/PLAYER_ACTION_SECONDS,facing:{x:Math.cos(CHAR_ANGLES[row]),y:Math.sin(CHAR_ANGLES[row])}};
+  await preloadHeroActions(ch);
+  const clips=new Set(),cells=new Set();
+  for(const id of CLASSES[ch.classId].skills)for(let row=0;row<8;row++)for(let f=0;f<15;f++){
+   const q=(f+.5)/15;
+   const t=id==='shield_bash'?(q<.5?q*.64:.32+(q-.5)*1.36):q;
+   const ctx=context(),state={classId:ch.classId,gender:ch.gender,castAction:skillMotion(SKILLS[id]),castSkillId:id,cast:1-t,facing:{x:Math.cos(CHAR_ANGLES[row]),y:Math.sin(CHAR_ANGLES[row])}};
    drawHeroSheet(ctx,80,109,{...state,equipment:{weapon:'steel_blade',shield:'orb_5'}});
    assert.equal(ctx.draws.length,1);
-   const [sheet,sx,sy,...rect]=ctx.draws[0];
-   assert.ok(sheet.url.endsWith(`/chars/${key}/${motion.source}.webp`));
-   assert.equal(sx,motion.frames[f]*160);assert.equal(sy,row*160);
-   assert.deepEqual(rect,[160,160,-80,-109,160,160]);
+   const [sheet,sx,sy,sw,sh,,,dw,dh]=ctx.draws[0];
+   assert.ok(sheet.url.endsWith(charFiles(key)[1]));
+   const frame=heroFrame(state);
+   assert.equal(frame.column,f);
+   assert.equal(frame.skill,ch.skills[id]);
+   assert.deepEqual([sw,sh],[dw,dh]);
+   cells.add(sx+','+sy);clips.add(frame.skill);
    const bare=context();drawHeroSheet(bare,80,109,{...state,equipment:{}});
    assert.deepEqual(bare.draws,ctx.draws);assert.deepEqual(bare.transforms,ctx.transforms);
   }
+  assert.equal(clips.size,8);assert.equal(cells.size,8*8*15);
  }
 });
 
@@ -77,7 +84,7 @@ test('real basic attacks and missiles release on the fourth phase without changi
 test('targeted and self skills select their own clocks; failed healing starts no motion',()=>{
  for(const [classId,id] of [['mage','fire_bolt'],['elf','triple_shot'],['knight','power_strike'],['warrior','quake']]){
   const {g,u,ent,calls}=fixture(classId),target={x:1,y:0,radius:.3};g.monsters=[target];g.castTargetSkill(SKILLS[id],target,u);
-  assert.equal(ent.castAction,skillMotion(SKILLS[id]));assert.equal(ent.castAnim,.64);
+  assert.equal(ent.castAction,skillMotion(SKILLS[id]));assert.equal(ent.castSkillId,id);assert.equal(ent.castAnim,.64);
   assert.ok(Math.abs(ent.skillMotionUntil-1.64)<1e-9);assert.equal(ent.moving,false);
   assert.deepEqual(ent.motionFacing,ent.facing);
   if(g.effects.length)assert.equal(g.effects[0].t,-.32);

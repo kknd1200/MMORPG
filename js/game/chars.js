@@ -1,16 +1,13 @@
-import { shieldBashPose, playerMotionPose } from '../data/skill-motions.js';
-// 8방향 도트 캐릭터 그리기 (assets/chars, 데이터는 js/data/chars.js)
-//
-// - 대기: 바라보는 방향의 대기 그림 1장
-// - 걷기: fixed-walk.webp 8방향 × 8프레임 (사용자 제공 player-motion 걷기 그림). 발걸음 위상에 맞춰 넘김
-// - 일반공격 · 스킬: 8프레임을 팩에 적힌 프레임별 시간대로 재생 (몸 전체 동작)
-// - 이펙트: 팩 규격대로 캐릭터 앞 고정 위치에서 같은 프레임 번호로 재생 (날아가지 않음)
-// 도트 그림이라 배율 1, 부드럽게 하지 않음
-import { img } from './art.js';
-import { CHARS, CHAR_CELL, CHAR_ORIGIN, CHAR_FX_CELL, CHAR_ANGLES, dirIndex, frameAt } from '../data/chars.js';
+import { shieldBashPose, playerMotionPose, SHIELD_BASH_TIMING } from '../data/skill-motions.js';
+import { img, releaseImage } from './art.js';
+import { HERO_LAYOUT } from '../data/hero-layout.js';
+import { MAX_MERCS } from '../systems/party.js';
+import { CHARS, HERO_CELL, HERO_FRAMES, HERO_DIRECTIONS, IDLE_CARDS, CHAR_ANGLES, dirIndex, actionDur } from '../data/chars.js';
 
 export const CHAR_SCALE = 1;
-export const CHAR_BODY_PX = 57; // 화면에서 몸 키 (이름표 위치 등)
+export const CHAR_BODY_PX = 67;
+const TAU = Math.PI * 2;
+const IDLE_PERIOD = 1.336;
 
 export const hasChar = (key) => !!CHARS[key];
 // Snap the final foot point in the canvas backing store. Rounding in CSS
@@ -22,31 +19,82 @@ export function snapAnchor(ctx, x, y) {
   return [(Math.round(x * t.a + t.e) - t.e) / t.a,
           (Math.round(y * t.d + t.f) - t.f) / t.d];
 }
-export const charFiles = (key) => (CHARS[key] ? ['idle', 'fixed-walk', 'normal', 'skill', 'fx-normal', 'fx-skill'].map((n) => `chars/${key}/${n}.webp`) : []);
 
-/**
- * s: { sprite, facing(화면 방향), act: { name: 'normal'|'skill', t: 경과초 } | null,
- *      moving, walk(걸음 위상), hurt(0~1), dead, alpha }
- * 그림을 아직 불러오지 못했으면 false
- */
+export function charFiles(key) {
+  if (!hasChar(key)) return [];
+  const path = 'chars15/' + CHARS[key].file;
+  return [path + '.webp', path + '_s.webp'];
+}
+
+// Keep at most a party's worth of decoded motion sheets. The two small
+// shared UI atlases remain available across logins and character switches.
+const active = new Map();
+export function useCharFiles(key) {
+  const paths = active.get(key) || charFiles(key);
+  active.delete(key);
+  active.set(key, paths);
+  if (active.size > MAX_MERCS + 1) {
+    const oldest = active.keys().next().value;
+    active.get(oldest).forEach(releaseImage);
+    active.delete(oldest);
+  }
+  return paths;
+}
+
+function loopColumn(phase) {
+  return Math.min(HERO_FRAMES - 1, Math.floor((phase - Math.floor(phase)) * HERO_FRAMES));
+}
+
+function actionColumn(sprite, act) {
+  const duration = actionDur(sprite, act.name);
+  if (!duration) return 0;
+  // The bash collides earlier than a standard cast. Its contact frame still
+  // lines up with damage, then the remaining frames cover the pull/recovery.
+  const impact = act.name === 'shield_bash' ? SHIELD_BASH_TIMING.impact : duration / 2;
+  const phase = act.t < impact ? act.t / (2 * impact)
+    : .5 + (act.t - impact) / (2 * (duration - impact));
+  return Math.max(0, Math.min(HERO_FRAMES - 1, Math.floor(phase * HERO_FRAMES)));
+}
+
+/** Logical clip and frame. Movement follows distance, combat follows its own clock. */
+export function charFrame(s) {
+  const row = HERO_DIRECTIONS[dirIndex(s.facing)];
+  if (s.dead) return { row, clip: 0, column: 0 };
+  const act = s.act;
+  if (act) {
+    const skill = CHARS[s.sprite]?.skills[act.skillId || act.name];
+    const casting = act.casting ?? (skill != null || act.name === 'skill' || CHARS[s.sprite]?.actions[act.name]?.source === 'skill');
+    return { row, clip: casting ? 3 : 2, skill, column: actionColumn(s.sprite, act) };
+  }
+  return s.moving
+    ? { row, clip: 1, column: loopColumn((s.walk || 0) / TAU) }
+    : { row, clip: 0, column: loopColumn((s.time || 0) / IDLE_PERIOD) };
+}
+
+function frameImage(key, frame) {
+  const [base, extra] = useCharFiles(key);
+  const skill = frame.skill != null && img(extra);
+  const sheet = skill || img(base);
+  if (!sheet) {
+    const card = img(IDLE_CARDS);
+    return card ? [card, CHARS[key].card * HERO_CELL, 0, HERO_CELL, HERO_CELL, 64, 120] : null;
+  }
+  // Clips have different transparent margins. Each uses a fixed foot origin
+  // for all 120 poses, including long weapons and raised-arm spell frames.
+  const clips = HERO_LAYOUT[CHARS[key].file + (skill ? '_s' : '')];
+  const [top, columns, w, h, ox, oy] = clips[skill ? frame.skill : frame.clip];
+  const index = frame.row * HERO_FRAMES + frame.column;
+  return [sheet, index % columns * w, top + Math.floor(index / columns) * h, w, h, ox, oy];
+}
+
 export function drawChar(ctx, x, y, s) {
-  const key = s.sprite;
-  if (!CHARS[key]) return false;
+  if (!hasChar(s.sprite)) return false;
+  const frame = frameImage(s.sprite, charFrame(s));
+  if (!frame) return false;
+  const [sheet, sx, sy, w, h, ox, oy] = frame;
   const dir = dirIndex(s.facing);
   const act = s.act && !s.dead ? s.act : null;
-  const walking = !act && !s.dead && s.moving;
-  const name = act ? act.name : walking ? 'walk' : 'idle';
-  // Appearance is fixed by the approved class artwork, never by inventory gear.
-  const source=walking ? 'fixed-walk' : CHARS[key].actions[name]?.source || name;
-  const sheet = img(`chars/${key}/${source}.webp`) || img(`chars/${key}/idle.webp`);
-  if (!sheet) return false;
-  const full = sheet.height > CHAR_CELL; // 8방향 × 8프레임 시트가 불러와졌는지 (아니면 대기 그림)
-  const TAU = Math.PI * 2;
-  const col = !full ? dir
-    : act ? frameAt(key, act.name, act.t)
-      : Math.floor(((((s.walk || 0) % TAU) + TAU) % TAU) / TAU * 8) % 8;
-  const row = full ? dir : 0;
-  const C = CHAR_CELL, [ox, oy] = CHAR_ORIGIN, sc = CHAR_SCALE * (s.scale || 1);
+  const sc = CHAR_SCALE * (s.scale || 1);
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   if (act) {
@@ -66,7 +114,7 @@ export function drawChar(ctx, x, y, s) {
     ctx.rotate(-Math.PI / 2);
     ctx.translate(18, 0);
   }
-  const draw = () => ctx.drawImage(sheet,col*C,row*C,C,C,-ox*sc,-oy*sc,C*sc,C*sc);
+  const draw = () => ctx.drawImage(sheet, sx, sy, w, h, -ox * sc, -oy * sc, w * sc, h * sc);
   draw();
   if (s.hurt > 0) {
     // 맞았을 때 밝게 번쩍 (filter 를 쓰지 않아 가벼움)
@@ -76,23 +124,4 @@ export function drawChar(ctx, x, y, s) {
   }
   ctx.restore();
   return true;
-}
-
-/** 캐릭터 앞에 고정되는 공격 · 스킬 이펙트 (fx: { key, action, dir, t }) */
-export function drawCharFx(ctx, x, y, fx) {
-  const c = CHARS[fx.key];
-  if (!c) return;
-  const sheet = img(`chars/${fx.key}/fx-${fx.action}.webp`);
-  if (!sheet) return;
-  const f = frameAt(fx.key, fx.action, fx.t);
-  const th = CHAR_ANGLES[fx.dir];
-  const [dx, by, dy] = c.anchor[fx.action];
-  const cx = x + dx * Math.cos(th) * CHAR_SCALE, cy = y + (by + dy * Math.sin(th)) * CHAR_SCALE;
-  const F = CHAR_FX_CELL;
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  const [left, top] = snapAnchor(ctx, cx - F / 2 * CHAR_SCALE, cy - F / 2 * CHAR_SCALE);
-  ctx.drawImage(sheet, (f % 4) * F, fx.dir * F * 2 + Math.floor(f / 4) * F, F, F,
-    left, top, F * CHAR_SCALE, F * CHAR_SCALE);
-  ctx.restore();
 }

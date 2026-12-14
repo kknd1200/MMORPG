@@ -1,3 +1,4 @@
+import { fxSheet, fxIcon } from '../js/game/art.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CLASSES, CLASS_ORDER } from '../js/data/classes.js';
@@ -149,13 +150,13 @@ test('직업마다 스킬 8개, 레벨 1 스킬이 있고 이펙트 · 아이콘
       const sk = SKILLS[sid];
       assert.ok(sk, sid);
       assert.equal(sk.classId, id, sid);
-      assert.ok(asset(`skills/${sk.fx.sheet}.webp`), `${sid} 이펙트`);
-      assert.ok(asset(`skills/${sk.fx.sheet}-icon.webp`), `${sid} 아이콘`);
-      if (sk.proj) assert.ok(asset(`skills/${sk.proj}.webp`), `${sid} 날아가는 그림`);
+      assert.ok(asset(fxSheet(sk.fx.sheet)), `${sid} 이펙트`);
+      assert.ok(asset(fxIcon(sk.fx.sheet)), `${sid} 아이콘`);
+      if (sk.proj) assert.ok(asset(fxSheet(sk.proj)), `${sid} 날아가는 그림`);
     }
-    assert.ok(asset(`skills/${BASIC_FX[id].sheet}.webp`), `${id} 기본공격 이펙트`);
+    assert.ok(asset(fxSheet(BASIC_FX[id].sheet)), `${id} 기본공격 이펙트`);
   }
-  for (const f of [...Object.values(STATUS_FX), LEVELUP_FX]) assert.ok(asset(`skills/${f.sheet}.webp`), f.sheet);
+  for (const f of [...Object.values(STATUS_FX), LEVELUP_FX]) assert.ok(asset(fxSheet(f.sheet)), f.sheet);
 });
 
 test('모든 직업(용병 전용 포함)이 원래 캐릭터 렌더러의 외형을 가짐', () => {

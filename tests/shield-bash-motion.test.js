@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Game} from '../js/game/game.js';
 import {SKILLS} from '../js/data/skills.js';
-import {actionDur, frameAt, hitTimes, CHAR_ANGLES} from '../js/data/chars.js';
+import {actionDur, hitTimes, CHAR_ANGLES} from '../js/data/chars.js';
 import {SHIELD_BASH_MOTION,SHIELD_BASH_TIMING as T} from '../js/data/skill-motions.js';
 import {advanceShieldBash,sweepSkillMove} from '../js/game/shield-bash.js';
-import {drawHeroSheet} from '../js/game/hero-sheets.js';
-import {loadImages} from '../js/game/art.js';
+import {drawHeroSheet,heroFrame,preloadHeroActions} from '../js/game/hero-sheets.js';
+import {charFiles} from '../js/game/chars.js';
 
 const monster=(x,y,id=1)=>({id,x,y,radius:.3,hp:100,maxHp:100,dead:false});
 function make(gender='male') {
@@ -18,7 +18,7 @@ function make(gender='male') {
 for(const gender of ['male','female'])test(`${gender}: shield-first charge, one collision, inward pull and full recovery share the dedicated frame clock`,()=>{
  const {g,u,target,near,calls,at}=make(gender),sprite=gender==='female'?'knight_female':'knight';
  assert.equal(g.castTargetSkill(SKILLS.shield_bash,target,u),true);
- assert.equal(u.char.mp,92);assert.equal(u.cooldowns.shield_bash,6);assert.equal(actionDur(sprite,'shield_bash'),1);assert.equal(u.ent.castAction,'shield_bash');
+ assert.equal(u.char.mp,92);assert.equal(u.cooldowns.shield_bash,6);assert.equal(actionDur(sprite,'shield_bash'),1);assert.equal(u.ent.castAction,'shield_bash');assert.equal(u.ent.castSkillId,'shield_bash');
  assert.equal(u.ent.skillMotionUntil,2);assert.equal(u.ent.attackTimer,1);
  at(.1);assert.equal(u.ent.x,0);assert.equal(calls.hit.length,0);
  at(.23);assert.ok(u.ent.x>0 && u.ent.x<.65);assert.equal(calls.hit.length,0);
@@ -63,16 +63,22 @@ test('pull starts after the collision and does not double-hit or drag already-ne
  const {g,u,target,calls,at}=make();g.castTargetSkill(SKILLS.shield_bash,target,u);at(.38);assert.ok(!target.forcedPull);const x=target.x;
  for(const t of [.4,.5,.6,.7,1.1])at(t);assert.equal(target.x,x);assert.equal(calls.hit.length,1);assert.equal(u.char.mp,92);
 });
-test('ordinary skills use the eight-frame clock while shield bash retains its dash/pull clock',()=>{
+test('ordinary skills use the 640ms combat clock while shield bash retains its dash/pull timing',()=>{
  const {g,u,calls}=make();g.castTargetSkill(SKILLS.power_strike,{x:1,y:0},u);assert.equal(u.ent.castAnimDuration,.64);assert.equal(u.ent.castAction,'motion_strike');assert.equal(calls.hit[0][5],.32);assert.equal(calls.fx[0][2],.32);
 });
-test('all 8 directions and both genders actually draw remapped source frames, including recovery',async()=>{
- globalThis.Image=class{set src(url){this.url=url;this.height=1280;queueMicrotask(()=>this.onload());}};
- await loadImages(['chars/knight/skill.webp','chars/knight_female/skill.webp']);
- for(const gender of ['male','female'])for(const angle of CHAR_ANGLES)for(const t of [.03,.19,.33,.5,.67,.76,.85,.95]) {
-  const calls=[],ctx={save(){},restore(){},translate(){},rotate(){},scale(){},drawImage(...args){calls.push(args);}};
-  drawHeroSheet(ctx,0,0,{classId:'knight',gender,castAction:'shield_bash',cast:1-t,facing:{x:Math.cos(angle),y:Math.sin(angle)}});
-  assert.equal(calls.length,1);assert.equal(calls[0][1],frameAt(gender==='female'?'knight_female':'knight','shield_bash',t)*160);assert.match(calls[0][0].url,/\/skill.webp$/);
-  assert.ok(calls[0][1]>=0 && calls[0][1]<1280);
+test('all 8 directions and both genders draw the shield pose with contact on collision and final recovery',async()=>{
+ globalThis.Image=class{set src(url){this.url=url;queueMicrotask(()=>this.onload());}};
+ for(const gender of ['male','female']) {
+  const key=gender==='female'?'knight_female':'knight';
+  await preloadHeroActions({classId:'knight',gender});
+  for(const angle of CHAR_ANGLES)for(const [t,column] of [[.001,0],[T.impact,7],[.99,14]]) {
+   const calls=[],ctx={save(){},restore(){},translate(){},rotate(){},scale(){},drawImage(...args){calls.push(args);}};
+   const state={classId:'knight',gender,castAction:'shield_bash',cast:1-t,facing:{x:Math.cos(angle),y:Math.sin(angle)}};
+   drawHeroSheet(ctx,0,0,state);
+   assert.equal(calls.length,1);
+   assert.equal(heroFrame(state).column,column);
+   assert.equal(heroFrame(state).skill,0);
+   assert.ok(calls[0][0].url.endsWith(charFiles(key)[1]));
+  }
  }
 });
